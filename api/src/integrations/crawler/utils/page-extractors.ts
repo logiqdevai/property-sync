@@ -190,6 +190,33 @@ export function extractDetailPage(
         pushImage(match?.[1]);
       } else if (el instanceof HTMLImageElement) {
         pushImage(resolveImgSrc(el));
+      } else {
+        // Gallery widgets that render only a few thumbnails but keep the full photo list as a
+        // JSON array in a data attribute (the rest are built on click, so they are never in the
+        // DOM). Only reached when the selector points at such a non-<img> element, which was
+        // ignored before, so existing scrapers are unaffected.
+        const rawList =
+          el.getAttribute('data-gallery') || el.getAttribute('data-images');
+        if (rawList) {
+          try {
+            const list: unknown = JSON.parse(rawList);
+            if (Array.isArray(list)) {
+              list.forEach((entry: unknown) => {
+                const url =
+                  typeof entry === 'string'
+                    ? entry
+                    : ((entry as Record<string, unknown> | null)?.image ??
+                      (entry as Record<string, unknown> | null)?.src ??
+                      (entry as Record<string, unknown> | null)?.url);
+                if (typeof url === 'string' && url) {
+                  pushImage(new URL(url, document.baseURI).toString());
+                }
+              });
+            }
+          } catch {
+            // not JSON: nothing to read from this element
+          }
+        }
       }
     });
   } else {
@@ -491,6 +518,39 @@ export function extractDetailPage(
         acceptCoords(parseCoord(pbMatch[2]), parseCoord(pbMatch[1]))
       ) {
         break;
+      }
+    }
+  }
+
+  // schema.org structured data: a `geo` / GeoCoordinates object with latitude + longitude. Sites
+  // that draw their map from a hidden tab or a framework never expose the position elsewhere.
+  if (latitude == null || longitude == null) {
+    const findGeo = (node: unknown, depth: number): [number, number] | null => {
+      if (!node || typeof node !== 'object' || depth > 8) return null;
+      const obj = node as Record<string, unknown>;
+      if (
+        (typeof obj.latitude === 'number' ||
+          typeof obj.latitude === 'string') &&
+        (typeof obj.longitude === 'number' || typeof obj.longitude === 'string')
+      ) {
+        const la = parseCoord(String(obj.latitude));
+        const lo = parseCoord(String(obj.longitude));
+        if (la != null && lo != null) return [la, lo];
+      }
+      for (const value of Object.values(obj)) {
+        const found = findGeo(value, depth + 1);
+        if (found) return found;
+      }
+      return null;
+    };
+    for (const script of Array.from(
+      document.querySelectorAll('script[type="application/ld+json"]'),
+    )) {
+      try {
+        const geo = findGeo(JSON.parse(script.textContent || ''), 0);
+        if (geo && acceptCoords(geo[0], geo[1])) break;
+      } catch {
+        // malformed structured data: ignore
       }
     }
   }

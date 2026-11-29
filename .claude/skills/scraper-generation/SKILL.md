@@ -149,6 +149,18 @@ most of it is non-obvious and was learned the hard way by inspecting the real sy
   from inside that directory (or `api/`, which also has `pg`) so imports resolve; a script placed
   elsewhere (e.g. a temp/scratch dir) fails with `MODULE_NOT_FOUND`.
 
+### 0a. Blocked by a bot challenge while investigating: ALWAYS use the captcha solver
+
+If a listing/detail page returns a challenge ("Pardon Our Interruption" = Imperva, "Just a moment" = Cloudflare,
+captcha widget) while you investigate a site, **never stop to ask the user to clear it and never report the agency
+as unverifiable**. Use the project's captcha solver, exactly as the mcp-crawl skill describes (its §3a/§3c):
+`api/scripts/solve-captcha.ts` (2captcha, key `CAPTCHA_API_KEY` in `api/.env.staging`; run via
+`npx dotenv -e .env.staging -- ...` so the cost is logged). Open the page in the chrome-devtools MCP Chrome, read the
+sitekey (Imperva is a wrapped **hCaptcha**: `--type=hcaptcha`, `.h-captcha[data-sitekey]`), solve, inject the token
+and call the widget's `data-callback`, then carry on verifying. Pace requests (about 1 per second at most, no curl
+bursts) so the block does not come back. Only if the solver itself fails (unsupported type such as sgcaptcha,
+zero balance, repeated timeout) tell the user, with the reason.
+
 ## 1. Find the agency, check for an existing scraper
 
 ```sql
@@ -346,12 +358,13 @@ Playwright's locator engine. Write a throwaway script (delete it after, don't co
   publishing config outputs (read that config, never assume languages), and it is only noticed after the
   whole agency was crawled.
 
-### 6a. Ground-truth cross-check: you pick a sample, the user confirms it
+### 6a. Ground-truth cross-check: you pick a sample, the user confirms it afterwards
 
 Before trusting `external_id_selector`/`price_selector` (or any detail-page field selector), **pick one
 example property yourself and give the user its full URL, ID and price (block below) for them to confirm
-against the live page**. Do not ask the user to supply an example. Do not write the Scraper to the DB
-until they confirm the sample. A selector can be syntactically valid and still resolve to the wrong element — e.g. it
+against the live page**. Do not ask the user to supply an example. **Never wait for their confirmation
+before writing the Scraper to the DB**: build it as `TESTING` right after your own verification passes, show the
+sample block in the report, and the user confirms afterwards (if they find a mismatch, fix the config then). A selector can be syntactically valid and still resolve to the wrong element — e.g. it
 matches a different row/column than intended — without erroring anywhere. The only real proof is
 resolving the selector against a page whose correct answer you already know, then confirming the
 extracted text equals it exactly (not "looks plausible"). This applies to any site's markup — don't

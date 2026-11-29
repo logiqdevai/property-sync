@@ -107,6 +107,46 @@ describe('page extractors (served to the desktop crawler as source)', () => {
     expect(item.raw._lat_lng).toBe(`${detail.latitude},${detail.longitude}`);
   });
 
+  it('reads a photo list kept as a JSON array in a data attribute', async () => {
+    await serve(
+      'https://agency.example/property/9',
+      `<div class="gallery" data-gallery='["/up/1.webp","/up/2.webp",{"image":"/up/3.webp"}]'>
+         <img src="/up/1.webp">
+       </div>
+       <div class="broken" data-gallery="not json"></div>`,
+    );
+
+    const detail = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      { image_selector: '.gallery, .broken', image_type: 'src' },
+    );
+
+    expect(detail.images).toEqual([
+      'https://agency.example/up/1.webp',
+      'https://agency.example/up/2.webp',
+      'https://agency.example/up/3.webp',
+    ]);
+  });
+
+  it('reads coordinates from schema.org JSON-LD geo data', async () => {
+    await serve(
+      'https://agency.example/property/10',
+      `<h1>House</h1>
+       <script type="application/ld+json">not json</script>
+       <script type="application/ld+json">{"@type":"Product","name":"House","geo":{"@type":"GeoCoordinates","latitude":40.779441,"longitude":"21.407474"}}</script>`,
+    );
+
+    const detail = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      {},
+    );
+
+    expect(detail.latitude).toBeCloseTo(40.779441, 5);
+    expect(detail.longitude).toBeCloseTo(21.407474, 5);
+  });
+
   it('marks a failed detail page without touching the card data', () => {
     const item: CrawlItem = {
       source_url: 'https://x.example/1',
