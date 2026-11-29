@@ -12,6 +12,7 @@ import { CrawlSchedulerCron } from '@/background/crawl-scheduler.cron';
 import { ScraperHealthCron } from '@/background/scraper-health.cron';
 import { CrawlRunWatchdogCron } from '@/background/crawl-run-watchdog.cron';
 import { NormalizationWatchdogCron } from '@/background/normalization-watchdog.cron';
+import { DetailRetryCron } from '@/background/detail-retry.cron';
 import { ScraperFailureHandlerService } from '@/background/scraper-failure-handler.service';
 import { PropertiesModule } from '@/modules/properties/properties.module';
 import { NotificationsModule } from '@/modules/notifications/notifications.module';
@@ -40,6 +41,7 @@ import { CrawlRunsService } from './crawl-runs.service';
     ScraperHealthCron,
     CrawlRunWatchdogCron,
     NormalizationWatchdogCron,
+    DetailRetryCron,
     ScraperFailureHandlerService,
   ],
   exports: [CrawlRunsService],

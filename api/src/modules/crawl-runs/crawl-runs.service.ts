@@ -28,7 +28,14 @@ export interface CrawlResumeOptions {
   // Reuse detail-page data fetched within the last N hours instead of
   // re-fetching it, so the crawl only spends time on what is still missing.
   reuseDetailHours?: number;
+  // Set only by DetailRetryCron: which automatic retry this run is (1-based)
+  // and the run it continues, so the chain is capped at MAX_DETAIL_RETRIES.
+  detailRetryAttempt?: number;
+  detailRetryOf?: string;
 }
+
+// Max automatic "reuse detail data" re-runs after a crawl that ran out of time.
+export const MAX_DETAIL_RETRIES = 3;
 
 const MAX_START_PAGE = 5000;
 const MAX_REUSE_DETAIL_HOURS = 24 * 30;
@@ -164,6 +171,11 @@ export class CrawlRunsService {
     }
 
     const metadata: Record<string, unknown> = {};
+
+    if (resume.detailRetryAttempt !== undefined) {
+      metadata.detail_retry_attempt = resume.detailRetryAttempt;
+      if (resume.detailRetryOf) metadata.detail_retry_of = resume.detailRetryOf;
+    }
 
     if (resume.reuseDetailHours !== undefined) {
       if (
