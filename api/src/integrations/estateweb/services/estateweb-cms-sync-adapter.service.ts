@@ -38,6 +38,7 @@ import {
 } from '../constants/estateweb-enums.constants';
 import { resolveEstateWebLocationFromSources } from '../utils/estateweb-location-lookup.util';
 import { resolveEstateWebScopeId } from '../utils/estateweb-catalog.util';
+import { toEstateWebImageFilename } from '../utils/estateweb-image-format.util';
 import { getEstateWebInitFieldsForType } from '../utils/estateweb-init-lookup.util';
 import { buildEstateWebImageUrl } from '../utils/estateweb-image-url.util';
 import { resolveEstateWebCode } from '../utils/estateweb-property-code.util';
@@ -2261,7 +2262,9 @@ export class EstateWebCmsSyncAdapter implements CmsSyncAdapter {
       }
     } catch {}
     const stamp = `${Date.now()}${String(index).padStart(3, '0')}${Math.floor(Math.random() * 900 + 100)}`;
-    return `${propertyId}-${stamp}${ext}`;
+    // WebP is converted to JPEG on upload (see estateweb-image-format.util), so
+    // the name we map the upload back by must already end in .jpg.
+    return toEstateWebImageFilename(`${propertyId}-${stamp}${ext}`);
   }
 
   private async downloadImage(url: string): Promise<Buffer | null> {

@@ -52,6 +52,10 @@ import {
 } from '../utils/estateweb-catalog.util';
 import { listEstateWebLocationCatalog } from '../utils/estateweb-location-lookup.util';
 import {
+  toEstateWebImageBuffer,
+  toEstateWebImageFilename,
+} from '../utils/estateweb-image-format.util';
+import {
   assertValidCreatePayload,
   assertValidImageReorder,
   assertValidImageUpload,
@@ -375,15 +379,22 @@ export class EstateWebPropertyService {
     return this.runValidatedOperation(
       userIntegrationId,
       'upload-property-image',
-      () => {
+      async () => {
         assertValidPropertyId(propertyId);
         assertValidImageUpload(image, payload);
 
+        // The client's websites do not show WebP photos: always send JPEG.
+        const bytes = await toEstateWebImageBuffer(image);
+        const converted = bytes !== image;
+        const uploadPayload = converted
+          ? { ...payload, filename: toEstateWebImageFilename(payload.filename) }
+          : payload;
+
         const formData = this.estateWebClientService.createMultipartImageUpload(
-          payload,
-          image,
-          payload.filename,
-          mimeType,
+          uploadPayload,
+          bytes,
+          uploadPayload.filename,
+          converted ? 'image/jpeg' : mimeType,
         );
 
         return this.estateWebClientService.request(userIntegrationId, {
