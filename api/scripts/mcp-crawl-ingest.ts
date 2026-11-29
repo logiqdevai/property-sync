@@ -95,6 +95,7 @@ import {
   mergeImagesDedupingSizeVariants,
 } from '../src/integrations/crawler/utils/crawler.utils';
 import { isAccessBarrierTitle } from '../src/integrations/crawler/block-handling/block-handling.utils';
+import { adoptTrailingSlashVariants } from '../src/modules/properties/utils/source-url-variant.util';
 import { CrawlItem } from '../src/integrations/crawler/interfaces/scraper-config.interface';
 import {
   CrawlRunStatus,
@@ -233,6 +234,12 @@ async function main() {
     let totalCreated = 0;
     let totalUpdated = 0;
     const now = new Date();
+
+    await adoptTrailingSlashVariants(
+      prisma,
+      scraper.source_agency_id,
+      items.map((item) => item.source_url),
+    );
 
     for (const item of items) {
       if (seenUrls.has(item.source_url)) continue;

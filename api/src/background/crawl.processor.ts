@@ -55,6 +55,9 @@ import {
   PropertyStatus,
 } from 'generated/prisma';
 
+import { MAX_DETAIL_RETRIES } from '@/modules/crawl-runs/crawl-runs.service';
+import { adoptTrailingSlashVariants } from '@/modules/properties/utils/source-url-variant.util';
+
 interface CrawlJobData {
   crawlRunId: string;
   jobLogId?: string;
@@ -423,6 +426,17 @@ export class CrawlProcessor extends WorkerHost implements OnModuleInit {
         });
       }
 
+      const renamedVariants = await adoptTrailingSlashVariants(
+        this.prisma,
+        run.source_agency_id,
+        crawlResult.items.map((item) => item.source_url),
+      );
+      if (renamedVariants > 0) {
+        this.logger.warn(
+          `crawl job ${crawlRunId}: ${renamedVariants} stored listings matched by trailing-slash variant -- renamed to the site's new URL spelling`,
+        );
+      }
+
       for (const item of crawlResult.items) {
         if (seenUrls.has(item.source_url)) continue;
 
@@ -562,6 +576,21 @@ export class CrawlProcessor extends WorkerHost implements OnModuleInit {
       const finishedAt = new Date();
       const runFailed = !crawlResult.success;
 
+      // A crawl that ran out of time is finished automatically by
+      // DetailRetryCron (reuse-detail re-run, max MAX_DETAIL_RETRIES) once this
+      // run's normalization is done; the admin is only notified when the
+      // retries are used up.
+      const priorRetryAttempt =
+        typeof (run.metadata as Record<string, unknown> | null)
+          ?.detail_retry_attempt === 'number'
+          ? ((run.metadata as Record<string, unknown>)
+              .detail_retry_attempt as number)
+          : 0;
+      const willAutoRetry =
+        !runFailed &&
+        detailSummary.notAttempted > 0 &&
+        priorRetryAttempt < MAX_DETAIL_RETRIES;
+
       // total_created/total_updated/total_removed/total_failed are rolled up from
       // cms_sync_runs (see CrawlRunsService.recalculateCmsSyncTotals), not set here.
       // total_found/total_new_listings/total_refreshed_listings are the raw scrape
@@ -588,16 +617,21 @@ export class CrawlProcessor extends WorkerHost implements OnModuleInit {
               reused: detailSummary.reused,
               not_reached: detailSummary.notAttempted,
             },
+            ...(willAutoRetry ? { detail_retry_pending: true } : {}),
           },
         },
       });
 
-      if (detailSummary.notAttempted > 0) {
+      if (detailSummary.notAttempted > 0 && !willAutoRetry) {
         this.notificationsService.create({
           type: NotificationType.PROPERTY_REMOVAL_SPIKE,
           severity: NotificationSeverity.WARNING,
           title: 'Crawl ran out of time before reading every detail page',
-          message: `${detailSummary.notAttempted} of ${detailSummary.total} listings were not opened before the crawl deadline; their stored data was kept as-is. Re-run the scraper with "reuse detail data" enabled to fetch only what is still missing.`,
+          message: `${detailSummary.notAttempted} of ${detailSummary.total} listings were not opened before the crawl deadline; their stored data was kept as-is.${
+            priorRetryAttempt > 0
+              ? ` ${priorRetryAttempt} automatic retries with "reuse detail data" did not finish the job.`
+              : ''
+          } Re-run the scraper with "reuse detail data" enabled to fetch only what is still missing.`,
           source_agency_id: run.source_agency_id,
           scraper_id: scraper.id,
           crawl_run_id: crawlRunId,
