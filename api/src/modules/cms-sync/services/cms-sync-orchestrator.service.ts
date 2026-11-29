@@ -1001,7 +1001,9 @@ export class CmsSyncOrchestratorService {
       // no corresponding change on the CRM side. Only a clear identity conflict
       // (different scope/address/price/sqm) means this id now points at a
       // different real-world listing (see isEstateWebListingIdentityMismatch).
-      return !isEstateWebListingIdentityMismatch(userProperty, listing);
+      return !isEstateWebListingIdentityMismatch(userProperty, listing, {
+        trustCodeMatch: true,
+      });
     } catch (error) {
       if (isNotFoundEstateWebError(error)) {
         return false;

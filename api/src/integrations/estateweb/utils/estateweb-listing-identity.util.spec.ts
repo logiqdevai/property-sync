@@ -117,4 +117,75 @@ describe('isEstateWebListingIdentityMismatch', () => {
       false,
     );
   });
+
+
+  // bougla 2026-11-24 / 2026-11-29: the agency changed price/sqm, the ownership
+  // check decided our own ad was a different property, cleared the link and
+  // tried to re-create it as a duplicate.
+  describe('with trustCodeMatch (ownership check of an ad we linked)', () => {
+    const trust = { trustCodeMatch: true };
+
+    it('is not a mismatch when the code matches, even if price and sqm changed', () => {
+      const userProperty = makeUserProperty({
+        listing_type: 'SALE' as never,
+        internal_id: '350' as never,
+        property_id: '350' as never,
+        price: 180000 as never,
+        square_meters: 240 as never,
+      });
+      const listing = { scope_id: 1, code: '350', price: 130000, sqm: 238 };
+
+      expect(
+        isEstateWebListingIdentityMismatch(userProperty, listing, trust),
+      ).toBe(false);
+    });
+
+    it('matches a category-prefixed code too', () => {
+      const userProperty = makeUserProperty({
+        internal_id: '2569' as never,
+        price: 100000 as never,
+      });
+      const listing = { scope_id: 1, code: '4-2569', price: 90000 };
+
+      expect(
+        isEstateWebListingIdentityMismatch(userProperty, listing, trust),
+      ).toBe(false);
+    });
+
+    it('is still a mismatch when the code matches but sale/rent differs', () => {
+      const userProperty = makeUserProperty({
+        listing_type: 'RENT' as never,
+        internal_id: '350' as never,
+      });
+      const listing = { scope_id: 1, code: '350' };
+
+      expect(
+        isEstateWebListingIdentityMismatch(userProperty, listing, trust),
+      ).toBe(true);
+    });
+
+    it('still compares price when the code is different', () => {
+      const userProperty = makeUserProperty({
+        internal_id: '350' as never,
+        price: 180000 as never,
+      });
+      const listing = { scope_id: 1, code: '999', price: 50000 };
+
+      expect(
+        isEstateWebListingIdentityMismatch(userProperty, listing, trust),
+      ).toBe(true);
+    });
+  });
+
+  it('without trustCodeMatch (pre-CREATE lookup) a code match with a conflicting price is still a mismatch', () => {
+    const userProperty = makeUserProperty({
+      internal_id: '350' as never,
+      price: 180000 as never,
+    });
+    const listing = { scope_id: 1, code: '350', price: 50000 };
+
+    expect(isEstateWebListingIdentityMismatch(userProperty, listing)).toBe(
+      true,
+    );
+  });
 });

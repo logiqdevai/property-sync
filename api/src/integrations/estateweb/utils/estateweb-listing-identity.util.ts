@@ -2,6 +2,10 @@ import { UserProperty } from 'generated/prisma';
 import { resolveSaleBasePrice } from '@/modules/user-integrations/utils/sales-pricing.util';
 import { EstateWebScope } from '../constants/estateweb-enums.constants';
 import { resolveEstateWebScopeId } from './estateweb-catalog.util';
+import {
+  buildEstateWebReconcileCodes,
+  estateWebCodeLookupKeys,
+} from './estateweb-property-code.util';
 
 export type EstateWebListingIdentityUserProperty = Pick<
   UserProperty,
@@ -11,13 +15,31 @@ export type EstateWebListingIdentityUserProperty = Pick<
   | 'price'
   | 'price_web'
   | 'square_meters'
->;
+> &
+  Partial<Pick<UserProperty, 'internal_id' | 'property_id'>>;
 
 export interface EstateWebListingIdentityListing {
   scope_id: EstateWebScope | number;
+  code?: string | null;
   address?: string | null;
   price?: number;
   sqm?: number;
+}
+
+// True when the listing's stored code is one of the codes we push for this
+// property (same matching as the pre-CREATE reconciliation lookup).
+function codesMatch(
+  userProperty: EstateWebListingIdentityUserProperty,
+  listing: EstateWebListingIdentityListing,
+): boolean {
+  const ours = buildEstateWebReconcileCodes(
+    userProperty.internal_id,
+    userProperty.property_id,
+  );
+  if (ours.length === 0) return false;
+  return estateWebCodeLookupKeys(listing.code).some((key) =>
+    ours.includes(key),
+  );
 }
 
 function resolveScopeId(
@@ -72,7 +94,9 @@ function numbersEqual(left: unknown, right: number | undefined): boolean {
  *  - CmsSyncOrchestratorService / CmsSyncProcessor's ownership check, to
  *    confirm an already-linked listing still belongs to us before UPDATE.
  *
- * A mismatched `code` string is deliberately NOT part of this check: our own
+ * A matching `code` (with the same scope) proves the listing is ours, so price,
+ * sqm and address changes are then ignored. A mismatched `code` string is
+ * deliberately NOT treated as a conflict: our own
  * internal_id/property_id (and thus the code we compute from them) can
  * legitimately change over time as scraping/normalization improves, with no
  * corresponding change on the CRM side. Requiring the code to still match
@@ -84,9 +108,21 @@ function numbersEqual(left: unknown, right: number | undefined): boolean {
 export function isEstateWebListingIdentityMismatch(
   userProperty: EstateWebListingIdentityUserProperty,
   listing: EstateWebListingIdentityListing,
+  options: { trustCodeMatch?: boolean } = {},
 ): boolean {
   if (resolveScopeId(userProperty) !== Number(listing.scope_id)) {
     return true;
+  }
+
+  // Ownership check only (the listing was fetched by the id WE stamped): the same
+  // code there means it is our ad, so the agency changing the price or size is a
+  // normal update, not a different property. Without this, a price/sqm change
+  // cleared the link of a live ad and re-created it as a duplicate (bougla
+  // 2026-11-24: 9 duplicate ads; 2026-11-29: 13 links cleared, CREATE only
+  // refused by luck). NOT used by the pre-CREATE code lookup, where a short code
+  // like "350" can coincide with another agency's ad in the same account.
+  if (options.trustCodeMatch && codesMatch(userProperty, listing)) {
+    return false;
   }
 
   const userAddress = (userProperty.address ?? '').trim();
