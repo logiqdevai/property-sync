@@ -101,6 +101,18 @@ type SourcePropertyRow = {
 
 type PendingCmsSyncAffected = SyncForPropertyResult[];
 
+const CMS_ENQUEUE_MAX_ATTEMPTS = 4;
+const CMS_ENQUEUE_RETRY_DELAY_MS = 5_000;
+
+// Redis/network-level errors that are worth retrying (ioredis surfaces a dropped
+// socket as "Connection is closed").
+function isTransientConnectionError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /connection is closed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|socket hang up|Stream isn't writeable/i.test(
+    message,
+  );
+}
+
 const CMS_SYNC_CHANGE_PRIORITY: Record<PropertySyncChangeType, number> = {
   removed: 3,
   sold: 3,
@@ -1132,17 +1144,41 @@ export class PropertyNormalizationService {
     affected: SyncForPropertyResult[];
   }): Promise<void> {
     try {
-      await this.cmsSyncOrchestratorService.planAndEnqueueCrawlSync(
-        params.crawlRunId,
-        params.affected.map(
-          (a): AffectedUserProperty => ({
-            user_property_id: a.user_property_id,
-            change_type: toCmsSyncOperationType(a.change_type),
-            user_property: undefined,
-            content_changed: a.content_changed,
-          }),
-        ),
+      const affected = params.affected.map(
+        (a): AffectedUserProperty => ({
+          user_property_id: a.user_property_id,
+          change_type: toCmsSyncOperationType(a.change_type),
+          user_property: undefined,
+          content_changed: a.content_changed,
+        }),
       );
+      // A dropped Redis connection ("Connection is closed", 3 alerts in Nov 2026)
+      // used to lose the whole sync: the changes were already normalized, so
+      // nothing ever re-flags them. Re-planning is idempotent (the CmsSyncRun
+      // row is upserted per crawl+integration and the BullMQ jobId is
+      // deterministic), so retry transient connection errors a few times.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await this.cmsSyncOrchestratorService.planAndEnqueueCrawlSync(
+            params.crawlRunId,
+            affected,
+          );
+          break;
+        } catch (attemptError) {
+          if (
+            attempt >= CMS_ENQUEUE_MAX_ATTEMPTS ||
+            !isTransientConnectionError(attemptError)
+          ) {
+            throw attemptError;
+          }
+          this.logger.warn(
+            `Crawl ${params.crawlRunId}: CMS sync enqueue attempt ${attempt}/${CMS_ENQUEUE_MAX_ATTEMPTS} failed (${attemptError instanceof Error ? attemptError.message : String(attemptError)}); retrying`,
+          );
+          await new Promise((resolve) =>
+            setTimeout(resolve, CMS_ENQUEUE_RETRY_DELAY_MS * attempt),
+          );
+        }
+      }
     } catch (syncError) {
       const message =
         syncError instanceof Error ? syncError.message : String(syncError);

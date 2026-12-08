@@ -31,6 +31,7 @@ import {
   PAGINATION_CLICK_RETRY_DELAY_MS,
   START_PAGE_GOTO_MAX_ATTEMPTS,
   START_PAGE_GOTO_RETRY_DELAY_MS,
+  PAGE0_SELECTOR_RETRY_DELAY_MS,
 } from '../constants/crawler.constants';
 import {
   classifyPageAccess,
@@ -317,11 +318,47 @@ export class CrawlerService {
 
         log(`page_${pageNum}`, { url: currentUrl });
 
-        const cardsAppeared = await this.waitForListingCards(
+        let cardsAppeared = await this.waitForListingCards(
           page,
           config.listing_selector,
           crawlerConfig.selector_timeout_ms,
         );
+        // A page-0 miss is usually the site serving an error/maintenance page
+        // for one request (pamfili 2026-12-02 failed this way and was fine the
+        // next day), and a failed run costs a full day until the next
+        // scheduled crawl. Reload once before giving up; a genuinely broken
+        // selector still fails after the retry.
+        if (!cardsAppeared && pageNum === 0) {
+          log('selector_timeout_retry', { selector: config.listing_selector });
+          try {
+            await page.waitForTimeout(PAGE0_SELECTOR_RETRY_DELAY_MS);
+            const retryGoto = await this.gotoWithRetry(
+              page,
+              config.start_url,
+              crawlerConfig.page_timeout_ms,
+              log,
+              useManagedBrowser,
+            );
+            page = retryGoto.page;
+            await waitForBotChallengeClearance(
+              page,
+              blockHandlingConfig,
+              challengeWaitMs,
+            );
+            await this.dismissCookieConsent(page);
+            cardsAppeared = await this.waitForListingCards(
+              page,
+              config.listing_selector,
+              crawlerConfig.selector_timeout_ms,
+            );
+          } catch (retryErr) {
+            log('selector_timeout_retry_failed', {
+              message: redactSecrets(
+                retryErr instanceof Error ? retryErr.message : String(retryErr),
+              ),
+            });
+          }
+        }
         if (!cardsAppeared) {
           log('selector_timeout', {
             selector: config.listing_selector,

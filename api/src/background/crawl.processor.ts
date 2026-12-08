@@ -655,15 +655,20 @@ export class CrawlProcessor extends WorkerHost implements OnModuleInit {
       }
 
       if (runFailed) {
-        this.notificationsService.create({
-          type: NotificationType.LARGE_CRAWL_FAILURE,
-          severity: NotificationSeverity.CRITICAL,
-          title: 'Crawl run failed',
-          message: crawlResult.errorSummary ?? 'Crawl failed',
-          source_agency_id: run.source_agency_id,
-          scraper_id: scraper.id,
-          crawl_run_id: crawlRunId,
-        });
+        // A network/block failure is reported by ScraperFailureHandlerService as
+        // WEBSITE_UNAVAILABLE (always, since it marks the scraper BROKEN) with the
+        // same message -- raising LARGE_CRAWL_FAILURE too doubled every 403 alert.
+        if (!crawlResult.networkError) {
+          this.notificationsService.create({
+            type: NotificationType.LARGE_CRAWL_FAILURE,
+            severity: NotificationSeverity.CRITICAL,
+            title: 'Crawl run failed',
+            message: crawlResult.errorSummary ?? 'Crawl failed',
+            source_agency_id: run.source_agency_id,
+            scraper_id: scraper.id,
+            crawl_run_id: crawlRunId,
+          });
+        }
 
         await this.scraperFailureHandler.handle({
           scraper,
