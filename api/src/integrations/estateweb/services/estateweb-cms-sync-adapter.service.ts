@@ -1689,12 +1689,17 @@ export class EstateWebCmsSyncAdapter implements CmsSyncAdapter {
     if (images.length === 0) return;
 
     const sourceByFilename = new Map<string, string>();
+    // Photos that could not be fetched/uploaded, remembered so a listing created without photos
+    // (e.g. the agency site blocks this server) is visible in image_upload_failures and the
+    // later top-up backs off instead of starting from zero attempts.
+    const failures: Record<string, ImageUploadFailure> = {};
     let uploadedCount = 0;
     for (let index = 0; index < images.length; index++) {
       const image = images[index];
       try {
         const buffer = await this.downloadImage(image.url);
         if (!buffer?.length) {
+          this.recordImageUploadFailure(failures, image.url);
           this.logger.warn(
             `[uploadImages] empty/unreachable source image for property=${propertyId} user_property=${userPropertyId}: ${image.url}`,
           );
@@ -1719,6 +1724,7 @@ export class EstateWebCmsSyncAdapter implements CmsSyncAdapter {
         sourceByFilename.set(image.filename, image.url);
         uploadedCount += 1;
       } catch (error) {
+        this.recordImageUploadFailure(failures, image.url);
         this.logger.warn(
           `[uploadImages] failed to upload source image for property=${propertyId} user_property=${userPropertyId} url=${image.url}: ${error instanceof Error ? error.message : String(error)}`,
         );
@@ -1726,8 +1732,16 @@ export class EstateWebCmsSyncAdapter implements CmsSyncAdapter {
     }
 
     if (uploadedCount === 0) {
-      this.logger.warn(
-        `[uploadImages] 0/${images.length} source images uploaded for property=${propertyId} user_property=${userPropertyId}`,
+      // The listing now exists in the CRM with no photos and the push still reports success.
+      // Keep the evidence on the listing; the desktop app's photo check (or
+      // scripts/push-images-via-local-chrome.ts) repairs these for sites that block the server.
+      this.logger.error(
+        `[uploadImages] 0/${images.length} source images uploaded for property=${propertyId} user_property=${userPropertyId}: listing has NO photos in the CRM`,
+      );
+      await this.persistImageUploadFailures(
+        userIntegrationId,
+        userPropertyId,
+        failures,
       );
       return;
     }
@@ -1743,6 +1757,14 @@ export class EstateWebCmsSyncAdapter implements CmsSyncAdapter {
     } catch (error) {
       this.logger.warn(
         `Failed to persist IntegrationProperty images for user_property=${userPropertyId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+
+    if (Object.keys(failures).length > 0) {
+      await this.persistImageUploadFailures(
+        userIntegrationId,
+        userPropertyId,
+        failures,
       );
     }
   }

@@ -357,6 +357,19 @@ export function extractDetailPage(
         addSpec(dts[k].textContent ?? '', dds[k].textContent ?? '');
       }
     });
+    // Label/value pairs built from two sibling inline elements, e.g.
+    // <div><strong>Εμβαδόν</strong> <span>326 τ.μ. - m²</span></div>. They are
+    // neither a table nor "label: value" text, and the generic feature scan
+    // below drops any line that contains a "." (such as "τ.μ."), so without
+    // this the value (area, ...) never reaches the specs.
+    root.querySelectorAll('li, div').forEach((node) => {
+      if (node.children.length !== 2) return;
+      const [label, value] = Array.from(node.children);
+      if (!/^(STRONG|B|LABEL|DT|H\d)$/.test(label.tagName)) return;
+      if (!/^(SPAN|EM|P|I|SMALL)$/.test(value.tagName)) return;
+      if (value.children.length > 0) return;
+      addSpec(label.textContent ?? '', value.textContent ?? '');
+    });
   }
 
   const featureRoots = cfg?.features_selector

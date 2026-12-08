@@ -147,6 +147,25 @@ describe('page extractors (served to the desktop crawler as source)', () => {
     expect(detail.longitude).toBeCloseTo(21.407474, 5);
   });
 
+  it('reads label/value pairs built from a strong label and a span value', async () => {
+    await serve(
+      'https://agency.example/property/11',
+      `<ul><li><div class="row"><strong>Εμβαδόν</strong> <span>326 τ.μ. - m²</span></div></li>
+       <li><div class="row"><strong>Υπνοδωμάτια</strong> <span>3</span></div></li></ul>`,
+    );
+
+    const detail = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      {},
+    );
+
+    expect(detail.detail_specs).toMatchObject({
+      Εμβαδόν: '326 τ.μ. - m²',
+      Υπνοδωμάτια: '3',
+    });
+  });
+
   it('marks a failed detail page without touching the card data', () => {
     const item: CrawlItem = {
       source_url: 'https://x.example/1',
