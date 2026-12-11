@@ -50,6 +50,7 @@ describe('page extractors (served to the desktop crawler as source)', () => {
       <div class="card">
         <a class="link" href="https://agency.example/property/2">Flat</a>
         <div style="background-image: url('https://cdn.example/2.jpg')"></div>
+        <img src="u_photos/S-2.jpg">
       </div>`,
     );
 
@@ -67,7 +68,10 @@ describe('page extractors (served to the desktop crawler as source)', () => {
     expect(items[0].raw.title).toBe('Villa');
     expect(items[0].raw.price).toBe('€300.000 €250.000'); // struck price reads the parent
     expect(items[0].raw._all_images).toEqual(['https://cdn.example/1.jpg']);
-    expect(items[1].raw._all_images).toEqual(['https://cdn.example/2.jpg']);
+    expect(items[1].raw._all_images).toEqual([
+      'https://cdn.example/2.jpg',
+      'https://agency.example/listings/u_photos/S-2.jpg', // relative src resolved
+    ]);
   });
 
   it('extracts a detail page and merges it like a scheduled crawl', async () => {

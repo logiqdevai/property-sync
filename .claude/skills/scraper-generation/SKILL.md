@@ -43,16 +43,20 @@ Ask only for what is missing, in one message:
   A password never contains spaces. If a line doesn't fit this shape, ask instead of guessing.
 - **Photo settings** (optional, usually in parentheses at the end of a line). They go on each user's
   tracker (`UserTrackedAgency`), never on the scraper. Pass them as the agency's `photos` object:
-  - `WATERMARK N` / `ΜΕ LOGO N`: keep all images, remove the watermark from the first N
-    -> `{ "remove_watermark": true, "watermark_image_count": N, "max_image_count": null }`
-  - `WATERMARK N-M` / `ΜΕ LOGO N-M`: remove the watermark from the first N and keep only M images
+  - `WATERMARK N` / `ΜΕ LOGO N`: remove the watermark from the first N **and keep only N images**
+    -> `{ "remove_watermark": true, "watermark_image_count": N, "max_image_count": N }`
+    (e.g. `WATERMARK 5` = 5 cleaned, 5 kept. Never read it as "keep all".)
+  - `WATERMARK N-M` / `ΜΕ LOGO N-M`: remove the watermark from the first N and keep M images
     -> `{ "remove_watermark": true, "watermark_image_count": N, "max_image_count": M }`
+    (e.g. `WATERMARK 5-10` = 5 cleaned, 10 kept.)
   - `NO WATERMARK ΟΛΑ` / `ΧΩΡΙΣ - ΟΛΑ`: no watermark removal, keep all images
     -> `{ "remove_watermark": false, "max_image_count": null }`
   - `NO WATERMARK M` / `ΧΩΡΙΣ - M`: no watermark removal, keep M images
     -> `{ "remove_watermark": false, "max_image_count": M }`
   With no note, omit `photos` (tracker defaults: no watermark removal, keep all). Report the
-  applied values per agency. Watermark removal costs money per image, so say so in the report.
+  applied values per agency as "cleaned N / kept M" and read them back from
+  `user_tracked_agencies` after the run. `max_image_count` only applies to later syncs: if it is
+  changed after properties exist, trim their `user_properties.images` too. Watermark removal costs money per image, so say so in the report.
 - **Copy content publishing from** - **MANDATORY, never ask, never skip.** Always set
   `"copy_publishing_from": "default"` in the input JSON (the script refuses to run without the
   field). `default` copies the content-publishing config (languages, title/description strategies,
@@ -342,6 +346,35 @@ Notes that aren't obvious from the types alone:
   (e.g. `a[rel^="lightbox"]`) with `image_type: 'href'` instead of at the `<img>`. A single such
   selector/anchor set can often replace a separate "hero image" selector entirely if every gallery
   photo (including the first) is wrapped the same way — check before assuming you need both.
+
+## 4b. Property ID vs Internal ID (what reaches the CRM)
+
+`extractSourcePropertyIds` (`api/src/integrations/crawler/utils/crawler.utils.ts`) sets two ids on
+every listing, and the UI shows both:
+
+| Field | Meaning | Example (greekestate) |
+|---|---|---|
+| **Property ID** (`property_id`) | the number from the listing URL, kept for reference | `2662995` |
+| **Internal ID** (`internal_id`) | the agency's public code that clients see and quote | `W3225` |
+
+The EstateWeb `code` is taken from **Internal ID** first (`resolveEstateWebCode`), so Internal ID
+must be the public code. Rules:
+
+- The public code comes from the page, in this order: `_external_id` (`detail_page.external_id_selector`),
+  a card field named `listing_code` (or `internal_id`), a spec row labelled like "Κωδικός"/"Code"/"Ref",
+  then the description/title text. Point `external_id_selector` at the element holding **only** the code
+  (no "Κωδικός:" label), so it never depends on the fallbacks.
+- When the URL has no number (a slug), both fields get the public code. When no public code is found
+  at all, **both fields get the URL id and the CRM receives the URL number**: that is the failure to
+  avoid. It also happens on every listing whose detail page failed (e.g. a server-side bot block), so
+  equal Property ID and Internal ID on a site that shows codes means something went wrong.
+- A card-level code only helps if the field is named `listing_code` and its selector returns the bare
+  code; a field named `code`, or text with a label, is ignored or stored with the label.
+- **Verify on every listing** (§6b): run the real `extractSourcePropertyIds(url, raw)` on the extracted
+  items and report how many have Internal ID = the site's code, how many fell back to the URL id, and
+  which codes repeat. After the first crawl, check it in the DB:
+  `select count(*) filter (where property_id = internal_id) from source_properties where source_agency_id = ...`.
+- If the site shows no public code anywhere, say so: the CRM code will be the URL id.
 
 ## 5. Field-name conventions that feed normalization directly
 

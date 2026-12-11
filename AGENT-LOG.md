@@ -17,6 +17,35 @@ Format:
 - **greekestate blocked on the server:** a proof-of-work "Browser verification" plus IP ban for the datacenter IP; first crawl read only 57 of 241 detail pages (155 `access barrier`, 26 not reached). Scraper set BROKEN (desktop app crawl) and its detail retry cancelled. Skill §6 now requires a load test from the API server.
 - **Open:** API deploy, then set samoshome scraper to TESTING. ioniansun: two listings share code 21971; coordinates mostly village-level. sivota: no coordinates on the site. estia: 1 listing at 0,0 on the site.
 
+## 2026-12-11 · Claude · image limit for WATERMARK 5 agencies
+- **Prompt:** "WATERMARK 5 … means remove watermark to 5 and keep 5 images … (WATERMARK 5-10) is to keep 10 images and remove watermark to 5"
+- **Live data:** greekestate, estiaproperty, samoshome trackers max_image_count null -> 5; 668 of their unpushed user_properties trimmed to the first 5 images (none pushed or hand-curated).
+- **Watermark check (new agencies):** re-ran the tracker watermark pipeline on 15 unpushed properties with uncleaned photos (estia/greekestate/samoshome): 8 cleaned; 7 had only photos that 404 on the agency site itself -> images emptied (estia 6, greekestate 1). All 770 now cleaned and within 5.
+- **samoshome:** listing-card photo stored as a relative `u_photos/...` URL (undownloadable duplicate); fixed 143 source_properties, their properties and 2 user_properties. Code: card images now resolved to absolute URLs (needs deploy).
+- **Not touched (already pushed, older agencies):** asiminarealestate 46, casafutura 13, domima-axd 6, bitsimis 6, cretahouses 4, nikiestate 2 properties with some uncleaned photos among their first N.
+- **Files:** scraper-generation SKILL.md (both copies) photo notation, `api/scripts/onboard-agency.ts` header comment, `crawler.service.ts` + `page-extractors.ts` (+spec) relative card images
+
+## 2026-12-11 · Claude · greekestate Chrome crawl + id rules
+- **Prompt:** "use chrome mcp to fix the greekestate… differentiate the Property ID with the internal id… check if there is a problem at our code or at the scraper generation skill"
+- **Live data (greekestate only):** local Chrome crawl (mcp-autocrawl, 0 blocks) of all 241 sale listings, ingested as CrawlRun 834768eb: 26 new, 215 updated, 0 removed. All 241 now have Internal ID = public code (e.g. 2662995 -> W3225), description, coordinates and photos; all held as pending_crm_update (auto-update was already off).
+- **Finding:** code is correct (Property ID = URL number, Internal ID = public code -> EstateWeb `code`); user agreed to keep it. When no public code is found (e.g. detail page blocked) both ids fall back to the URL number and the CRM gets that.
+- **Files:** scraper-generation SKILL.md (both copies): new §4b Property ID vs Internal ID, with per-listing verification.
+
+## 2026-12-11 · Claude · realestatesivota property ids
+- **Prompt:** "for realestatesivota the property id is from the url which is wrong… for that specific is: 340"
+- **Problem:** first crawl ran before deploy 2a8f1c5, so the "Κωδικός ακινήτου" row wasn't parsed and ids fell back to the URL slug.
+- **Fix (live DB, realestatesivota only):** set property_id/internal_id to the agency code on 144 source_properties, 144 properties, 143 user_properties (codes from the new extractor, 1 from the title; all unique). Deployed code now extracts the same codes.
+- **Files:** none (data only)
+
+## 2026-12-08 · Claude · bitsimis-real-homes stale listings
+- **Prompt:** "find the problem and fix it… switch off the ai batching… not create duplicates… ready so when i crawl again all the properties are fixed"
+- **Problem:** AI normalization batches never completed since 2026-10-09 (19 runs stuck 'pending'), so no creates/updates/removals were applied. Also the site dropped the trailing slash from listing links (~23 Nov), so every listing was stored twice and the linked rows went stale.
+- **Fix (live DB, bitsimis-real-homes only):** repointed 437 `property_source_links` to the new no-slash rows; `use_ai_batching=false`; deleted 526 unlinked old slash `source_properties`; 19 stuck crawl runs set to `ai_batch_status=expired`/`normalization_status=failed`, their 19 `openai-batch` job_logs set FAILED.
+- **Checked:** the 100 properties not on the site return 410/404; 78 of them still live on EstateWeb (3 unpublished, 19 never pushed). No duplicate properties/user properties/links remain.
+- **Files:** none (data only)
+- **Result (crawl 65c5f05a, 2026-12-08):** 90 properties created, 100 removed, 506 active = 506 on site, no duplicates. EstateWeb sync SUCCESS: 78 created, 374 updated, 81 removed, 0 failed; live check: 452 active ads live, 81 removed unpublished.
+- **Open:** EstateWeb ad 52177 (user_property af0bc15c, /property/2787) is active on the site and in our system but has 0 sites on EstateWeb -- not changed, ask client. 53 rentals have no user property (by design since July).
+
 ## 2026-12-08 · Claude · EstateWeb photos
 - **Prompt:** "openhouse webp photos on our system but not on estateweb… check others, fix code and all photos"
 - **Problem:** Not WebP. Cloudflare returns 403 to the server for openhousechania photos, so CRM push created listings with 0 photos and still reported success.

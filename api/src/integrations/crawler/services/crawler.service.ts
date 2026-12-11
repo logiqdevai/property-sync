@@ -439,9 +439,23 @@ export class CrawlerService {
                     imgs.push(src);
                   }
                 });
-                return [...new Set(imgs)].filter(
-                  (src) => !src.startsWith('data:'),
-                );
+                // Resolve relative srcs ("u_photos/x.jpg") against the page:
+                // a relative URL can't be downloaded later and isn't deduped
+                // against the detail gallery's absolute copy of the same photo.
+                const toAbsolute = (src: string): string => {
+                  try {
+                    return new URL(src, document.baseURI).href;
+                  } catch {
+                    return src;
+                  }
+                };
+                return [
+                  ...new Set(
+                    imgs
+                      .filter((src) => !src.startsWith('data:'))
+                      .map(toAbsolute),
+                  ),
+                ];
               })
               .catch(() => []);
 

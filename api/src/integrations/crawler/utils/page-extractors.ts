@@ -111,7 +111,20 @@ export function extractListingCards(
         imgs.push(src);
       }
     });
-    return [...new Set(imgs)].filter((src) => !src.startsWith('data:'));
+    // Relative srcs are resolved against the page so they can be downloaded
+    // and dedupe against the detail gallery's absolute copy of the same photo.
+    const toAbsolute = (src: string): string => {
+      try {
+        return new URL(src, document.baseURI).href;
+      } catch {
+        return src;
+      }
+    };
+    return [
+      ...new Set(
+        imgs.filter((src) => !src.startsWith('data:')).map(toAbsolute),
+      ),
+    ];
   };
 
   const items: Array<{ source_url: string; raw: Record<string, unknown> }> = [];

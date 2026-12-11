@@ -33,9 +33,9 @@
 //         "crawl_interval": "0 9 * * *",                                  // optional, default 09:00 daily
 //         "crm_client_id": 12345,                                         // optional
 //         "photos": {                                                     // optional, tracker photo settings
-//           "remove_watermark": true,          // "WATERMARK 5" / "ΜΕ LOGO 5" in the user's notes
+//           "remove_watermark": true,          // "WATERMARK 5" = clean 5, keep 5; "WATERMARK 5-10" = clean 5, keep 10
 //           "watermark_image_count": 5,        // first N images get the watermark removed
-//           "max_image_count": null            // keep N images; null = keep all ("5-5" -> 5)
+//           "max_image_count": 5               // keep N images; null = keep all ("NO WATERMARK ΟΛΑ")
 //         }
 //       }
 //     ]
