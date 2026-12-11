@@ -33,6 +33,12 @@ export interface DetailPageConfig {
   // thumbnail). Point image_selector at the anchor itself in that case.
   image_type?: 'src' | 'background_image' | 'href';
   description_selector?: string;
+  // When true, description_selector's EVERY match is used (document order,
+  // joined by a blank line) instead of only the first. For sites that split
+  // the text over several blocks, e.g. a generated summary plus an optional
+  // hand-written "detailed description" that only some listings have; list
+  // each block in the selector, comma-separated.
+  description_join_all?: boolean;
   specs_selector?: string;
   features_selector?: string;
   external_id_source?: 'url_path' | 'selector';
@@ -63,6 +69,13 @@ export interface ScraperConfig {
   // a failed sweep can never make its listings look removed. Ignored by the
   // desktop/Chrome-MCP crawls, which only read start_url.
   extra_start_urls?: string[];
+  // Query params to KEEP on each listing's stored source_url (its identity);
+  // every other param is dropped. For sites whose card links carry the search
+  // state (page number, filters), which would change a listing's URL whenever
+  // it moves to another results page and make it look new + removed. E.g.
+  // ['id'] turns /pdetails?purpose=1&p=3&id=X into /pdetails?id=X. The detail
+  // page is then opened at that shorter URL, so check it still loads.
+  source_url_keep_params?: string[];
   listing_selector: string;
   fields?: Record<string, string | FieldDef>;
   pagination?: PaginationConfig;

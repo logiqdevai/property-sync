@@ -31,7 +31,12 @@
 //         "estateweb": { "email": "...", "password": "..." },             // or { "username", "password" }
 //         "city": "Πάτρα", "content_language": "EL",    // all optional
 //         "crawl_interval": "0 9 * * *",                                  // optional, default 09:00 daily
-//         "crm_client_id": 12345                                          // optional
+//         "crm_client_id": 12345,                                         // optional
+//         "photos": {                                                     // optional, tracker photo settings
+//           "remove_watermark": true,          // "WATERMARK 5" / "ΜΕ LOGO 5" in the user's notes
+//           "watermark_image_count": 5,        // first N images get the watermark removed
+//           "max_image_count": null            // keep N images; null = keep all ("5-5" -> 5)
+//         }
 //       }
 //     ]
 //   }
@@ -62,6 +67,11 @@ interface AgencyInput {
   content_language?: ContentLanguage;
   crawl_interval?: string;
   crm_client_id?: number;
+  photos?: {
+    remove_watermark?: boolean;
+    watermark_image_count?: number;
+    max_image_count?: number | null;
+  };
 }
 
 // New agencies crawl once a day at 09:00 (scheduler timezone, Europe/Athens),
@@ -115,8 +125,31 @@ async function loadInput(path: string): Promise<InputFile> {
     if (!agency.estateweb?.password) {
       throw new Error(`agencies[${index}].estateweb needs a "password"`);
     }
+    const ph = agency.photos;
+    if (ph) {
+      if (
+        ph.watermark_image_count !== undefined &&
+        (!Number.isInteger(ph.watermark_image_count) ||
+          ph.watermark_image_count < 1)
+      ) {
+        throw new Error(
+          `agencies[${index}].photos.watermark_image_count must be an integer >= 1`,
+        );
+      }
+      if (
+        ph.max_image_count !== undefined &&
+        ph.max_image_count !== null &&
+        (!Number.isInteger(ph.max_image_count) || ph.max_image_count < 0)
+      ) {
+        throw new Error(
+          `agencies[${index}].photos.max_image_count must be null or an integer >= 0`,
+        );
+      }
+    }
     if (!agency.estateweb.email && !agency.estateweb.username) {
-      throw new Error(`agencies[${index}].estateweb needs "email" or "username"`);
+      throw new Error(
+        `agencies[${index}].estateweb needs "email" or "username"`,
+      );
     }
   }
   return parsed;
@@ -152,7 +185,9 @@ async function main() {
     });
     const missingUsers = input.users.filter(
       (email) =>
-        !users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase()),
+        !users.some(
+          (u) => u.email.toLowerCase() === email.trim().toLowerCase(),
+        ),
     );
     if (missingUsers.length) {
       throw new Error(`Unknown user(s): ${missingUsers.join(', ')}`);
@@ -192,7 +227,9 @@ async function main() {
         );
       }
       publishingSourceId = latest.user_tracked_agency.source_agency_id;
-      console.log(`copy_publishing_from default -> agency ${publishingSourceId}`);
+      console.log(
+        `copy_publishing_from default -> agency ${publishingSourceId}`,
+      );
     } else if (wantedRef.toLowerCase() !== 'none') {
       const ref = wantedRef;
       const source = await prisma.sourceAgency.findFirst({
@@ -271,8 +308,21 @@ async function main() {
           }
 
           try {
-            await trackedService.track(user.id, agency.id, {});
-            row.tracked = 'ok';
+            const photos = item.photos ?? {};
+            await trackedService.track(user.id, agency.id, {
+              ...(photos.remove_watermark !== undefined && {
+                remove_watermark: photos.remove_watermark,
+              }),
+              ...(photos.watermark_image_count !== undefined && {
+                watermark_image_count: photos.watermark_image_count,
+              }),
+              ...(photos.max_image_count !== undefined && {
+                max_image_count: photos.max_image_count,
+              }),
+            });
+            row.tracked = item.photos
+              ? `ok (photos: watermark ${photos.remove_watermark ? `on, first ${photos.watermark_image_count ?? 1}` : 'off'}, keep ${photos.max_image_count ?? 'all'})`
+              : 'ok';
           } catch (error) {
             row.tracked = `FAILED: ${errorMessage(error)}`;
             continue;
@@ -304,7 +354,8 @@ async function main() {
                     language: o.language,
                     title_strategy: o.title_strategy,
                     description_strategy: o.description_strategy,
-                    description_content_language: o.description_content_language,
+                    description_content_language:
+                      o.description_content_language,
                     ai_title_family: o.ai_title_family_name,
                   })),
                 };
@@ -320,7 +371,10 @@ async function main() {
             }
           }
 
-          if (wantedRef.toLowerCase() !== 'none' && row.publishing !== 'copied') {
+          if (
+            wantedRef.toLowerCase() !== 'none' &&
+            row.publishing !== 'copied'
+          ) {
             row.publishing = `FAILED (NO CONTENT PUBLISHING CONFIG - fix before crawling): ${row.publishing}`;
           }
 
@@ -348,7 +402,10 @@ async function main() {
 
             const credentials =
               target.auth_type === AuthType.EMAIL_PASSWORD
-                ? { email: item.estateweb.email, password: item.estateweb.password }
+                ? {
+                    email: item.estateweb.email,
+                    password: item.estateweb.password,
+                  }
                 : {
                     username: item.estateweb.username,
                     password: item.estateweb.password,
@@ -380,7 +437,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(errorMessage(error));
-  process.exit(1);
-});
+// Exit explicitly: the app context keeps BullMQ workers/cron handles open after close(),
+// which left the process hanging (attached to the live queues) after a finished run.
+main()
+  .then(() => process.exit(0))
+  .catch((error) => {
+    console.error(errorMessage(error));
+    process.exit(1);
+  });

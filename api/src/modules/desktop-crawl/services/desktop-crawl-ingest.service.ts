@@ -14,6 +14,7 @@ import type {
   ScraperConfig,
 } from '@/integrations/crawler/interfaces/scraper-config.interface';
 import {
+  canonicalSourceUrl,
   contentHash,
   extractDenormalizedRawFields,
   extractPriceFromText,
@@ -295,9 +296,10 @@ export class DesktopCrawlIngestService {
     const seen = new Set<string>();
     const items: Array<CrawlItem & { upload: DesktopCrawlUploadItem }> = [];
     for (const u of uploaded) {
-      if (seen.has(u.source_url)) continue;
-      seen.add(u.source_url);
-      items.push({ source_url: u.source_url, raw: { ...u.raw }, upload: u });
+      const sourceUrl = canonicalSourceUrl(u.source_url, config);
+      if (seen.has(sourceUrl)) continue;
+      seen.add(sourceUrl);
+      items.push({ source_url: sourceUrl, raw: { ...u.raw }, upload: u });
     }
 
     stripSharedPlaceholdersFromItems(items);

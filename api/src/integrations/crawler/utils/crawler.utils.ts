@@ -247,6 +247,31 @@ export function withQueryParams(
   }
 }
 
+/**
+ * The listing's stored identity URL: when the scraper config names
+ * `source_url_keep_params`, every other query param is dropped (see the
+ * interface). Unparseable URLs and configs without the option pass through.
+ */
+export function canonicalSourceUrl(
+  url: string,
+  config?: { source_url_keep_params?: string[] } | null,
+): string {
+  const keep = config?.source_url_keep_params;
+  if (!keep?.length) return url;
+  try {
+    const parsed = new URL(url);
+    const kept = new URLSearchParams();
+    for (const [key, value] of parsed.searchParams) {
+      if (keep.includes(key)) kept.append(key, value);
+    }
+    const query = kept.toString();
+    parsed.search = query ? `?${query}` : '';
+    return parsed.href;
+  } catch {
+    return url;
+  }
+}
+
 export function isDetailPageRedirectAway(
   sourceUrl: string,
   finalUrl: string,

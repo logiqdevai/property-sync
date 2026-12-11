@@ -12,6 +12,7 @@ import {
   ScraperConfig,
 } from '../interfaces/scraper-config.interface';
 import {
+  canonicalSourceUrl,
   crawlTimestamp,
   isManagedSessionDeadError,
   isTransientNavigationError,
@@ -461,7 +462,10 @@ export class CrawlerService {
               log('card_missing_url', { index: i });
               continue;
             }
-            items.push({ source_url: sourceUrl, raw });
+            items.push({
+              source_url: canonicalSourceUrl(sourceUrl, config),
+              raw,
+            });
           } catch (cardErr) {
             const message =
               cardErr instanceof Error ? cardErr.message : String(cardErr);

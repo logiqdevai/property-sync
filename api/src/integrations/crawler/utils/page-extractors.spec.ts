@@ -147,6 +147,106 @@ describe('page extractors (served to the desktop crawler as source)', () => {
     expect(detail.longitude).toBeCloseTo(21.407474, 5);
   });
 
+  it('reads coordinates from `var latitude` / `var longitude` script variables', async () => {
+    await serve(
+      'https://agency.example/property/12',
+      `<h1>House</h1>
+       <script>var latitude = 37.7547; var longitude = 26.9772; var zoom = 0;</script>`,
+    );
+
+    const detail = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      {},
+    );
+
+    expect(detail.latitude).toBeCloseTo(37.7547, 5);
+    expect(detail.longitude).toBeCloseTo(26.9772, 5);
+  });
+
+  it('reads `const lat` / `const lon` script variables', async () => {
+    await serve(
+      'https://agency.example/property/14',
+      `<h1>House</h1><script>const lat = 39.665; const lon = 20.8537;</script>`,
+    );
+
+    const detail = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      {},
+    );
+
+    expect(detail.latitude).toBeCloseTo(39.665, 5);
+    expect(detail.longitude).toBeCloseTo(20.8537, 5);
+  });
+
+  it('joins every description block with description_join_all', async () => {
+    await serve(
+      'https://agency.example/property/15',
+      `<div class="main"><p class="sum">Generated summary.</p></div>
+       <div class="extra"><p>Hand-written detail.</p></div>
+       <div class="extra"><p>Hand-written detail.</p></div>`,
+    );
+
+    const joined = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      {
+        description_selector: '.main .sum, .extra',
+        description_join_all: true,
+      },
+    );
+    const first = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      { description_selector: '.main .sum, .extra' },
+    );
+
+    expect(joined.raw_detail_text).toBe(
+      'Generated summary.\n\nHand-written detail.',
+    );
+    expect(first.raw_detail_text).toBe('Generated summary.');
+  });
+
+  it('reads "Label: <b>value</b>" rows after an icon', async () => {
+    await serve(
+      'https://agency.example/property/16',
+      `<div class="specs">
+         <div><p><i class="fas fa-angle-right"></i> Τιμή: <b>
+           97.000€</b></p></div>
+         <div><p><i class="fas fa-angle-right"></i> Κωδικός ακινήτου: <b>062</b></p></div>
+         <p>Not a row <b>bold</b> text</p>
+       </div>`,
+    );
+
+    const detail = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      { specs_selector: '.specs' },
+    );
+
+    expect(detail.detail_specs['Κωδικός ακινήτου']).toBe('062');
+    expect(detail.detail_specs['Τιμή']).toBe('97.000€');
+    expect(detail.detail_specs['Not a row']).toBeUndefined();
+  });
+
+  it('ignores a map left at 0,0', async () => {
+    await serve(
+      'https://agency.example/property/13',
+      `<h1>House</h1>
+       <script>var map = L.map('map').setView([0, 0], 15); L.marker([0, 0]).addTo(map);</script>`,
+    );
+
+    const detail = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      {},
+    );
+
+    expect(detail.latitude ?? null).toBeNull();
+    expect(detail.longitude ?? null).toBeNull();
+  });
+
   it('reads label/value pairs built from a strong label and a span value', async () => {
     await serve(
       'https://agency.example/property/11',

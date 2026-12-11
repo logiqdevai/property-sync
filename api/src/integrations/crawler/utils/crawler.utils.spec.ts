@@ -1,4 +1,5 @@
 import {
+  canonicalSourceUrl,
   extractInternalIdFromSpecs,
   extractInternalIdFromText,
   extractSourcePropertyIds,
@@ -15,17 +16,15 @@ describe('extractInternalIdFromSpecs', () => {
   });
 
   it('reads "Κωδικός Ακινήτου"', () => {
-    expect(
-      extractInternalIdFromSpecs({ 'Κωδικός Ακινήτου': 'PI-2901' }),
-    ).toBe('PI-2901');
+    expect(extractInternalIdFromSpecs({ 'Κωδικός Ακινήτου': 'PI-2901' })).toBe(
+      'PI-2901',
+    );
   });
 
   it('reads "Code"/"Reference"/"Property ID" labels', () => {
     expect(extractInternalIdFromSpecs({ Code: 'AB123' })).toBe('AB123');
     expect(extractInternalIdFromSpecs({ Reference: 'REF-9' })).toBe('REF-9');
-    expect(extractInternalIdFromSpecs({ 'Property ID': '4308' })).toBe(
-      '4308',
-    );
+    expect(extractInternalIdFromSpecs({ 'Property ID': '4308' })).toBe('4308');
   });
 
   it('ignores unrelated spec rows', () => {
@@ -47,7 +46,9 @@ describe('extractInternalIdFromText (unchanged free-text behaviour)', () => {
   });
 
   it('returns null when nothing matches', () => {
-    expect(extractInternalIdFromText('Πωλείται διαμέρισμα στο κέντρο')).toBeNull();
+    expect(
+      extractInternalIdFromText('Πωλείται διαμέρισμα στο κέντρο'),
+    ).toBeNull();
   });
 });
 
@@ -97,7 +98,9 @@ describe('extractSourcePropertyIds', () => {
 describe('withQueryParams', () => {
   it('adds params without touching the path', () => {
     expect(
-      withQueryParams('https://www.staspro.gr/property/4790/', { language: 'gr' }),
+      withQueryParams('https://www.staspro.gr/property/4790/', {
+        language: 'gr',
+      }),
     ).toBe('https://www.staspro.gr/property/4790/?language=gr');
   });
 
@@ -108,8 +111,44 @@ describe('withQueryParams', () => {
   });
 
   it('returns the url unchanged with no params or an unparseable url', () => {
-    expect(withQueryParams('https://a.com/p', undefined)).toBe('https://a.com/p');
+    expect(withQueryParams('https://a.com/p', undefined)).toBe(
+      'https://a.com/p',
+    );
     expect(withQueryParams('https://a.com/p', {})).toBe('https://a.com/p');
     expect(withQueryParams('not a url', { a: 'b' })).toBe('not a url');
+  });
+});
+
+describe('canonicalSourceUrl', () => {
+  const longUrl =
+    'https://www.site.gr/pdetails?purpose=1&category=&p=3&id=%CE%A3%2D822&requestpage=search';
+
+  it('keeps only the configured params', () => {
+    expect(
+      canonicalSourceUrl(longUrl, { source_url_keep_params: ['id'] }),
+    ).toBe('https://www.site.gr/pdetails?id=%CE%A3-822');
+  });
+
+  it('gives the same url whatever results page the card was on', () => {
+    const config = { source_url_keep_params: ['id'] };
+    expect(canonicalSourceUrl(longUrl, config)).toBe(
+      canonicalSourceUrl(longUrl.replace('p=3', 'p=7'), config),
+    );
+  });
+
+  it('drops the query entirely when no kept param is present', () => {
+    expect(
+      canonicalSourceUrl('https://a.com/x?p=2', {
+        source_url_keep_params: ['id'],
+      }),
+    ).toBe('https://a.com/x');
+  });
+
+  it('leaves the url alone without the option or when unparseable', () => {
+    expect(canonicalSourceUrl(longUrl, null)).toBe(longUrl);
+    expect(canonicalSourceUrl(longUrl, {})).toBe(longUrl);
+    expect(
+      canonicalSourceUrl('not a url', { source_url_keep_params: ['id'] }),
+    ).toBe('not a url');
   });
 });

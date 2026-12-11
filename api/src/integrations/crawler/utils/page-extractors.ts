@@ -245,7 +245,18 @@ export function extractDetailPage(
   };
 
   let descText: string | null = null;
-  if (cfg?.description_selector) {
+  if (cfg?.description_selector && cfg.description_join_all) {
+    const parts: string[] = [];
+    document.querySelectorAll(cfg.description_selector).forEach((el) => {
+      // Skip a match nested inside another match: its text is already in.
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        if (p.matches(cfg.description_selector as string)) return;
+      }
+      const text = preserveDescriptionText((el as HTMLElement).innerText);
+      if (text && !parts.includes(text)) parts.push(text);
+    });
+    descText = parts.length ? parts.join('\n\n') : null;
+  } else if (cfg?.description_selector) {
     const el = document.querySelector(cfg.description_selector);
     descText = el
       ? preserveDescriptionText((el as HTMLElement).innerText)
@@ -370,6 +381,31 @@ export function extractDetailPage(
       if (value.children.length > 0) return;
       addSpec(label.textContent ?? '', value.textContent ?? '');
     });
+    // "Label: <b>value</b>" rows: the label is the element's own text ending in
+    // a colon and the value its one bold/span child, optionally after an empty
+    // icon, e.g. <p><i class="fa-angle-right"></i> Κωδικός ακινήτου: <b>062</b></p>.
+    root.querySelectorAll('p, li, div').forEach((node) => {
+      const kids = Array.from(node.children).filter(
+        (child) =>
+          !(
+            /^(I|SVG|SPAN)$/i.test(child.tagName) &&
+            child.children.length === 0 &&
+            !(child.textContent ?? '').trim()
+          ),
+      );
+      if (kids.length !== 1) return;
+      const value = kids[0];
+      if (!/^(B|STRONG|SPAN|EM)$/.test(value.tagName)) return;
+      if (value.children.length > 0) return;
+      let ownText = '';
+      node.childNodes.forEach((child) => {
+        if (child.nodeType === 3) ownText += child.textContent ?? '';
+      });
+      const label = ownText.trim();
+      if (!/[:：]$/.test(label) || label.length < 2) return;
+      if (node.lastElementChild !== value) return;
+      addSpec(label, value.textContent ?? '');
+    });
   }
 
   const featureRoots = cfg?.features_selector
@@ -409,8 +445,9 @@ export function extractDetailPage(
     const n = parseFloat(value);
     return Number.isFinite(n) ? n : null;
   };
+  // 0,0 is a map left at its default (no position set), never a real listing.
   const isValidCoords = (lat: number, lng: number): boolean =>
-    Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
   const roundCoord = (n: number): number => Math.round(n * 1e7) / 1e7;
   const acceptCoords = (lat: number | null, lng: number | null) => {
     if (lat == null || lng == null || !isValidCoords(lat, lng)) {
@@ -587,12 +624,15 @@ export function extractDetailPage(
       }
 
       const latMatch = text.match(
-        /\b(?:let|const)\s+lat(?:itude)?\s*=\s*(-?\d+(?:\.\d+)?)/i,
+        /\b(?:var|let|const)\s+lat(?:itude)?\s*=\s*(-?\d+(?:\.\d+)?)/i,
       );
       const lngMatch =
         text.match(
-          /\b(?:let|const)\s+long(?:itude)?\s*=\s*(-?\d+(?:\.\d+)?)/i,
-        ) || text.match(/\b(?:var|let|const)\s+lng\s*=\s*(-?\d+(?:\.\d+)?)/i);
+          /\b(?:var|let|const)\s+long(?:itude)?\s*=\s*(-?\d+(?:\.\d+)?)/i,
+        ) ||
+        text.match(
+          /\b(?:var|let|const)\s+(?:lng|lon)\s*=\s*(-?\d+(?:\.\d+)?)/i,
+        );
       if (
         acceptCoords(
           latMatch ? parseCoord(latMatch[1]) : null,
@@ -633,7 +673,8 @@ export function extractDetailPage(
     const container = document.querySelector('.leaflet-container');
     if (container) {
       const cRect = container.getBoundingClientRect();
-      let tile: { z: number; x: number; y: number; rect: DOMRect } | null = null;
+      let tile: { z: number; x: number; y: number; rect: DOMRect } | null =
+        null;
       for (const img of Array.from(
         container.querySelectorAll('img.leaflet-tile'),
       )) {
@@ -650,7 +691,8 @@ export function extractDetailPage(
         const scale = tile.rect.width / 256;
         const worldSize = 256 * Math.pow(2, tile.z);
         const px =
-          tile.x * 256 + (cRect.left + cRect.width / 2 - tile.rect.left) / scale;
+          tile.x * 256 +
+          (cRect.left + cRect.width / 2 - tile.rect.left) / scale;
         const py =
           tile.y * 256 + (cRect.top + cRect.height / 2 - tile.rect.top) / scale;
         const lng = (px / worldSize) * 360 - 180;

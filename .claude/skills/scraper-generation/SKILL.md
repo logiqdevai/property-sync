@@ -41,6 +41,18 @@ Ask only for what is missing, in one message:
   Use the website url exactly as the user gave it for `base_url` (query string and path included);
   never reduce it to the site root. Only trailing slashes are trimmed.
   A password never contains spaces. If a line doesn't fit this shape, ask instead of guessing.
+- **Photo settings** (optional, usually in parentheses at the end of a line). They go on each user's
+  tracker (`UserTrackedAgency`), never on the scraper. Pass them as the agency's `photos` object:
+  - `WATERMARK N` / `ΜΕ LOGO N`: keep all images, remove the watermark from the first N
+    -> `{ "remove_watermark": true, "watermark_image_count": N, "max_image_count": null }`
+  - `WATERMARK N-M` / `ΜΕ LOGO N-M`: remove the watermark from the first N and keep only M images
+    -> `{ "remove_watermark": true, "watermark_image_count": N, "max_image_count": M }`
+  - `NO WATERMARK ΟΛΑ` / `ΧΩΡΙΣ - ΟΛΑ`: no watermark removal, keep all images
+    -> `{ "remove_watermark": false, "max_image_count": null }`
+  - `NO WATERMARK M` / `ΧΩΡΙΣ - M`: no watermark removal, keep M images
+    -> `{ "remove_watermark": false, "max_image_count": M }`
+  With no note, omit `photos` (tracker defaults: no watermark removal, keep all). Report the
+  applied values per agency. Watermark removal costs money per image, so say so in the report.
 - **Copy content publishing from** - **MANDATORY, never ask, never skip.** Always set
   `"copy_publishing_from": "default"` in the input JSON (the script refuses to run without the
   field). `default` copies the content-publishing config (languages, title/description strategies,
@@ -61,7 +73,8 @@ to exactly one tracker.
 1. Write the input as JSON to the **scratchpad** directory (never into the repo - it holds
    passwords). The shape is documented at the top of the script:
    `{ "users": [...], "copy_publishing_from": "...", "agencies": [{ "name", "base_url",
-   "estateweb": { "email", "password" }, "city?", "content_language?", "crawl_interval?", "crm_client_id?" }] }`
+   "estateweb": { "email", "password" }, "city?", "content_language?", "crawl_interval?", "crm_client_id?",
+   "photos?": { "remove_watermark", "watermark_image_count", "max_image_count" } }] }`
    Never set a country (the agency keeps only a city; `country` stays empty).
    Do not set `crawl_interval` unless the user asks: the script gives every **newly created** agency
    `0 9 * * *` (once a day at 09:00, scheduler timezone Europe/Athens) instead of the schema default
@@ -95,7 +108,7 @@ cannot list clients; report it, don't retry in a loop.
 `content_publishing_configs` exists for each new tracker with its `content_outputs` rows.
 
 Show a short table: agency, whether it was created or already existed, and per user tracked /
-publishing / EstateWeb. Never print the passwords back. Call out every `FAILED:` line with its
+publishing / EstateWeb, plus the crawl schedule (see §1e step 5 for the format). Never print the passwords back. Call out every `FAILED:` line with its
 reason; the common ones:
 
 - *"Connect <provider> on the Integrations page before tracking agencies"* - that user has no
@@ -121,10 +134,23 @@ batch is large):
 1. Use the agency's `base_url` as the starting point, but find the real unified sale listing URL (§2, §3).
 2. Verify with real Playwright (§6) and show the sample property block (§6a).
 3. Write `Scraper` + `ScraperVersion` as `TESTING` (§7), then do the §8 safety read of each new tracker
-   (`auto_update_to_crm`, `remove_watermark`, `max_image_count`) and say that `TESTING` scrapers run on
-   the next daily schedule.
+   (`auto_update_to_crm`, `remove_watermark`, `max_image_count`) and say when the first crawl runs
+   (step 5: it can be right away, not the next day).
 4. Report per agency: listings found vs. covered, categories NOT covered (if the site has no single
    URL for all of them, say so plainly with the counts), description/id coverage, and exceptions.
+5. The final summary table always has a **Crawl schedule** column, read from the DB after the
+   scraper is written (never assumed): `source_agencies.crawl_interval` in plain words with the
+   scheduler timezone (e.g. `0 9 * * *` -> "daily 09:00 Athens time"), plus the **next run** as a
+   date and time (e.g. "next: Fri 12 Dec 09:00"). The scheduler only fires when the scraper is
+   `ACTIVE`/`TESTING`, the agency `is_visible && is_enabled` and a tracker is `enabled`; if any of
+   these fails, write "won't run" and why (e.g. "won't run: scraper INACTIVE until deploy").
+   **Catch-up:** `CrawlSchedulerCron` treats any slot from the last 6 hours
+   (`SCHEDULE_CATCH_UP_WINDOW_MS`, slots are jittered up to 10 min) with no crawl run since as due.
+   So a scraper written within 6 h after today's slot crawls **within a minute of being created**,
+   not tomorrow. Compute it from the current Europe/Athens time (`node -e` with
+   `toLocaleString(..., {timeZone:'Europe/Athens'})`; Git Bash `TZ=` is unreliable), then check
+   `crawl_runs` for the agency and report what actually happened ("running now (catch-up), then
+   daily 09:00").
 
 Do not start a crawl yourself. If one URL cannot cover every sale category, never settle for a partial
 scraper: put the first URL in `start_url` and the rest in `extra_start_urls` (§2, §4).
@@ -253,6 +279,7 @@ interface PaginationConfig { type: PaginationType; selector?: string; url_param?
 interface DetailPageConfig {
   image_selector?: string; image_type?: 'src' | 'background_image' | 'href';
   description_selector?: string;
+  description_join_all?: boolean;       // use EVERY match of description_selector, joined (optional extra blocks)
   specs_selector?: string; features_selector?: string;
   external_id_source?: 'url_path' | 'selector'; external_id_selector?: string;
   title_selector?: string; price_selector?: string; location_selector?: string;
@@ -261,6 +288,7 @@ interface DetailPageConfig {
 interface ScraperConfig {
   start_url: string;
   extra_start_urls?: string[];          // more entry points, walked after start_url in the same run
+  source_url_keep_params?: string[];    // keep only these query params on the stored listing URL
   listing_selector: string;               // matches EACH card container
   fields?: Record<string, string | FieldDef>;  // selectors are WITHIN a card
   pagination?: PaginationConfig;
@@ -271,6 +299,13 @@ interface ScraperConfig {
 Notes that aren't obvious from the types alone:
 
 - `fields.url` (type `href`) becomes `CrawlItem.source_url`. Always include it.
+- `source_url` is the listing's identity (`source_properties` is unique on agency + url). If the
+  card links carry search state (results page number, filters, `requestpage=...`), a listing's URL
+  changes whenever it moves to another page and it is re-created as new while its old copy looks
+  removed. Check this by comparing a listing's link on two different result pages / sort orders. Fix
+  it with `source_url_keep_params: ['id']` (the params that identify the listing); the server crawl,
+  the desktop upload and mcp-crawl ingest all apply it, and the detail page is opened at the short
+  URL, so confirm that URL still loads the full page.
 - **Never add a location to the scraper config.** Do not put a `location` entry in `fields` and do
   not set `detail_page.location_selector`, even when the card or detail page shows an address, area
   or breadcrumb. The only location the scraper side carries is the agency's **City**
@@ -357,6 +392,22 @@ Playwright's locator engine. Write a throwaway script (delete it after, don't co
   A missing description leaves the CRM ad description empty in every language the tracker's content
   publishing config outputs (read that config, never assume languages), and it is only noticed after the
   whole agency was crawled.
+
+### 6-server. Also load the site from the API server, not only from this PC
+
+This PC has a residential IP; the scheduled crawl runs from the API host's datacenter IP
+(`ssh root@57.129.171.125`, API container = the `docker ps` row whose image tag is a git sha). Many
+sites show a bot check ("Verifying your browser", a proof-of-work page, `__browser-challenge`,
+HTTP 503/429 with a tiny body) **only** to datacenter IPs, so everything passes here and the first
+real crawl then fails most detail pages with `access barrier: blocked/pending` (silently: the run
+is still SUCCESS). Before writing the scraper, `docker cp` a throwaway Playwright script into the
+API container and load the listing page plus ~10 detail pages the way the crawler does (fresh
+context per page, 2 at a time, ~500 ms apart); also `curl -s -D -` one detail page from the host.
+If the server gets a challenge, a 429/503, or a refused connection: say so, write the scraper as
+`BROKEN` (the convention for blocked agencies: the scheduler skips it and the desktop app lists it
+for a local crawl), and tell the user it must be crawled with the desktop app / mcp-crawl. Delete
+the script from the container afterwards. Pace this test: some of these sites ban the IP for a
+few minutes after a burst, which also blocks the real crawls.
 
 ### 6a. Ground-truth cross-check: you pick a sample, the user confirms it afterwards
 

@@ -7,6 +7,16 @@ Format:
 
 ---
 
+## 2026-12-11 · Claude · onboard 5 agencies + scrapers
+- **Prompt:** "/scraper-generation" add agencies (ioniansunproperties, greekestate, realestatesivota, estiaproperty, samoshome) with "(WATERMARK 5)" / "(NO WATERMARK ΟΛΑ)" photo notes
+- **Live data:** 5 agencies created + tracked for akinitakritis@gmail.com, publishing copied, EstateWeb connected, CRM ids 47823/46075/47585/47078/45997; photo settings: greekestate/estia/samoshome remove_watermark first 5, all images; ionian/sivota no removal, all images.
+- **Scrapers (TESTING):** ioniansunproperties 96 (Ζάκυνθος), greekestate 241 sale (Ιωάννινα), realestatesivota 144 sale (Θεσπρωτία), estiaproperty 387 sale (Πάτρα; base_url missed 144 commercial/land and included 517 rentals). samoshome 143 sale (Σάμος) is INACTIVE until deploy.
+- **Fix:** onboard-agency.ts takes per-agency `photos` (tracker watermark/image limit) and exits after the run (it hung attached to live queues). New config options `source_url_keep_params` (server crawl, desktop ingest, mcp-crawl ingest) and `detail_page.description_join_all`. Extractor: reads `var latitude/longitude` and `const lon`, rejects 0,0, parses "Label: <b>value</b>" spec rows.
+- **Files:** `api/scripts/onboard-agency.ts`, `api/scripts/mcp-crawl-ingest.ts`, `api/src/integrations/crawler/{interfaces/scraper-config.interface.ts,services/crawler.service.ts,utils/crawler.utils.ts,utils/page-extractors.ts}` (+specs), `api/src/modules/desktop-crawl/services/desktop-crawl-ingest.service.ts`, scraper-generation SKILL.md (both copies; summary table now has a crawl schedule column)
+- **Crawls:** the scheduler's 6h catch-up started greekestate, ioniansun, estia, sivota right after the scrapers were written (11 Dec, ~09:00 Athens slot), on the pre-deploy code.
+- **greekestate blocked on the server:** a proof-of-work "Browser verification" plus IP ban for the datacenter IP; first crawl read only 57 of 241 detail pages (155 `access barrier`, 26 not reached). Scraper set BROKEN (desktop app crawl) and its detail retry cancelled. Skill §6 now requires a load test from the API server.
+- **Open:** API deploy, then set samoshome scraper to TESTING. ioniansun: two listings share code 21971; coordinates mostly village-level. sivota: no coordinates on the site. estia: 1 listing at 0,0 on the site.
+
 ## 2026-12-08 · Claude · EstateWeb photos
 - **Prompt:** "openhouse webp photos on our system but not on estateweb… check others, fix code and all photos"
 - **Problem:** Not WebP. Cloudflare returns 403 to the server for openhousechania photos, so CRM push created listings with 0 photos and still reported success.

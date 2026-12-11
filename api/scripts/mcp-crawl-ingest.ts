@@ -88,6 +88,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/core/databases/prisma/prisma.service';
 import { PropertyNormalizationService } from '../src/modules/properties/services/property-normalization.service';
 import {
+  canonicalSourceUrl,
   contentHash,
   extractDenormalizedRawFields,
   extractPriceFromText,
@@ -96,7 +97,10 @@ import {
 } from '../src/integrations/crawler/utils/crawler.utils';
 import { isAccessBarrierTitle } from '../src/integrations/crawler/block-handling/block-handling.utils';
 import { adoptTrailingSlashVariants } from '../src/modules/properties/utils/source-url-variant.util';
-import { CrawlItem } from '../src/integrations/crawler/interfaces/scraper-config.interface';
+import {
+  CrawlItem,
+  ScraperConfig,
+} from '../src/integrations/crawler/interfaces/scraper-config.interface';
 import {
   CrawlRunStatus,
   Prisma,
@@ -166,11 +170,20 @@ async function main() {
 
     const scraper = await prisma.scraper.findUnique({
       where: { id: args.scraperId },
-      select: { id: true, name: true, source_agency_id: true },
+      select: {
+        id: true,
+        name: true,
+        source_agency_id: true,
+        active_version: { select: { config: true } },
+      },
     });
     if (!scraper) {
       throw new Error(`Scraper ${args.scraperId} not found`);
     }
+    const scraperConfig = scraper.active_version?.config as unknown as
+      | ScraperConfig
+      | null
+      | undefined;
     console.log(
       `Scraper: ${scraper.name} (${scraper.id}), source_agency_id=${scraper.source_agency_id}`,
     );
@@ -203,7 +216,11 @@ async function main() {
       );
     }
 
-    const items = await loadItems(args.itemsFile);
+    // Same identity URL as the server crawler (source_url_keep_params).
+    const items = (await loadItems(args.itemsFile)).map((item) => ({
+      ...item,
+      source_url: canonicalSourceUrl(item.source_url, scraperConfig),
+    }));
     console.log(`Loaded ${items.length} item(s) from ${args.itemsFile}.`);
 
     if (args.dryRun) {
