@@ -129,11 +129,14 @@ export class ResolveEstateWebLocationJobService {
     const rows = await this.prisma.userProperty.findMany({
       where: {
         canonical_property_id: property.id,
+        // No `NOT: { estateweb_location_id: resolvedId }` here: SQL `NOT (col = x)` is never
+        // true for a NULL column, so it silently dropped exactly the rows with no id yet.
         OR: [
           { estateweb_location_id: null },
-          ...(previousId != null ? [{ estateweb_location_id: previousId }] : []),
+          ...(previousId != null && previousId !== resolvedId
+            ? [{ estateweb_location_id: previousId }]
+            : []),
         ],
-        NOT: { estateweb_location_id: resolvedId },
       },
       select: {
         id: true,

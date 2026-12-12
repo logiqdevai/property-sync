@@ -614,6 +614,31 @@ describe('resolveEstateWebLocation', () => {
     });
   });
 
+  describe('agency-city last resort when nothing matches', () => {
+    it('matches the other grammatical number inside the agency prefecture', () => {
+      expect(
+        resolveEstateWebLocationFromSources({ city: 'Άνω Βολίμα', agencyCity: 'Ζάκυνθος' })?.id,
+      ).toBe(108065); // catalog: "Άνω Βολίμες"
+      expect(resolveEstateWebLocationFromSources({ city: 'Άνω Βολίμα' })).toBeUndefined();
+    });
+
+    it('falls back to the agency city only when the listing text names it', () => {
+      expect(
+        resolveEstateWebLocationFromSources({
+          city: 'Xyzabc',
+          title: 'Σπίτι προς πώληση, Ζάκυνθος',
+          agencyCity: 'Ζάκυνθος',
+        })?.id,
+      ).toBe(700);
+      expect(
+        resolveEstateWebLocationFromSources({
+          title: 'Sobha SkyParks, Ντουμπάι',
+          agencyCity: 'Ιωάννινα',
+        }),
+      ).toBeUndefined();
+    });
+  });
+
   describe('agencyCity scoping (SourceAgency.city)', () => {
     it('resolves a SourceAgency.city label to its own catalog prefecture segment', () => {
       expect(resolveAgencyPrefectureSegments('Αθήνα')).toEqual(['αθηνα']);

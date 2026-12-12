@@ -729,6 +729,14 @@ export class PropertyNormalizationService {
       });
 
       if (existingLink?.property) {
+        // A re-crawl that finds no coordinates (site has no map, or only an
+        // address map that was geocoded separately) must not erase the ones
+        // already stored. Kept as a pair so lat/lng never mix sources, and
+        // applied before the diff so history doesn't log a false removal.
+        if (record.latitude == null || record.longitude == null) {
+          record.latitude = existingLink.property.latitude;
+          record.longitude = existingLink.property.longitude;
+        }
         const historyEvents = diffPropertyChanges(
           existingLink.property,
           record,
@@ -752,6 +760,7 @@ export class PropertyNormalizationService {
               existingLink.property.price_start ?? record.price_start,
             city: record.city ?? existingLink.property.city,
             district: record.district ?? existingLink.property.district,
+
             // Once a location id is set, only the async Google-verified re-check
             // (enqueued below) may change it -- NOT this synchronous re-normalization.
             // buildPropertyRecord's resolver has no Google hint and (by design) almost

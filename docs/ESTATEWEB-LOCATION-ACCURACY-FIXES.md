@@ -324,6 +324,15 @@ Same day, the tracker's not-pushed rows: Halkidiki was already covered by the ru
 
 ---
 
+## Root cause #16 — no fallback when nothing matches, and found ids never reached user rows with none (found 2026-12-12, ioniansunproperties)
+
+- AI city "Άνω Βολίμα", catalog "Άνω Βολίμες" (108065). No coordinates, Google's forward geocode found nothing; the title says "..., Ζάκυνθος" and `SourceAgency.city = 'Ζάκυνθος'`, but no step used that. Result null, so the listing could not be pushed.
+- Fix: after both passes return nothing, `resolveEstateWebLocationFromSources` tries (1) the other singular/plural ending of the city/district's last word, only inside the agency's prefecture, then (2) the agency city's own node, only when the listing's city/district/title names it. A listing outside the region (greekestate's Dubai project) stays null.
+- Old-vs-new over all 17,507 properties: 63 change, every one null -> a location (54 pamfili "Κέρκυρα Χώρα" -> Κέρκυρα, 2 ioniansun -> Άνω Βολίμες, 1 -> Ζάκυνθος, a few others). Nothing already resolved changes.
+- Also: `propagateToUserProperties` filtered with Prisma `NOT: { estateweb_location_id: resolvedId }`, i.e. SQL `NOT (col = x)`, which is never true for NULL, so user rows with no id were skipped. Removed; the previous-id branch is skipped when it equals the new id instead.
+
+---
+
 ## Enhancement — SourceAgency.city as a regional scope (added 2026-09-30)
 
 The recurring "same-named homonym elsewhere in Greece" failure mode (root causes #1/#8/#9/#12/#13) all share one property: the resolver has no idea an agency only ever lists in one metro area, so every guess is made from the property's own text/coordinates alone, nationwide. Root cause #11 flagged this as a missing signal ("an agency region prior... needs a design decision") and a *hard*, unconditional version of it was tried there and reverted — it fixed samoshouse.gr but regressed 90 rows across 12 other agencies, because forcing every candidate into one region breaks the (real, if small) tail of listings an agency carries outside its usual area.

@@ -1112,7 +1112,76 @@ export function resolveEstateWebLocationFromSources(
     );
     if (scoped) return scoped;
   }
-  return resolveEstateWebLocationFromSourcesCore(input);
+  const unscoped = resolveEstateWebLocationFromSourcesCore(input);
+  if (unscoped || agencyPrefectureSegments.length === 0 || agencyScopeConflicts) {
+    return unscoped;
+  }
+  // Nothing matched anywhere (a null id blocks the CMS push). Two last steps, both only
+  // inside the agency's own prefecture and only when everything above found nothing, so
+  // no listing that resolves today can change:
+  // 1. the place written in the other grammatical number ("Άνω Βολίμα" vs the catalog's
+  //    "Άνω Βολίμες");
+  // 2. the agency's city itself, when the listing's own text names it ("..., Ζάκυνθος").
+  return (
+    resolveNumberVariantInPrefecture(input, agencyPrefectureSegments) ??
+    resolveAgencyCityNamedInText(input)
+  );
+}
+
+// Singular <-> plural endings of a Greek place name's last word (accents already stripped).
+const NUMBER_VARIANT_ENDINGS: Array<[suffix: string, replacements: string[]]> = [
+  ['ες', ['α', 'η']],
+  ['α', ['ες']],
+  ['η', ['ες']],
+  ['οι', ['ος']],
+  ['ος', ['οι']],
+  ['ια', ['ι']],
+  ['ι', ['ια']],
+];
+
+function resolveNumberVariantInPrefecture(
+  input: EstateWebLocationSourcesInput,
+  prefectureSegments: string[],
+): EstateWebLocation | undefined {
+  const candidates: EstateWebLocation[] = [];
+  for (const text of [input.district, input.city]) {
+    if (!text?.trim()) continue;
+    for (const part of normalizeEstateWebPlaceLabel(text).split(/\s*[,|/()]\s*/)) {
+      const words = part.trim().split(' ').filter(Boolean);
+      const last = words.pop();
+      if (!last) continue;
+      for (const [suffix, replacements] of NUMBER_VARIANT_ENDINGS) {
+        if (!last.endsWith(suffix) || last.length <= suffix.length + 2) continue;
+        for (const replacement of replacements) {
+          const label = [...words, last.slice(0, -suffix.length) + replacement].join(' ');
+          candidates.push(
+            ...(LOCATION_BY_NORMALIZED_NAME.get(label) ?? []).filter((loc) =>
+              isInRequiredPrefecture(loc, prefectureSegments),
+            ),
+          );
+        }
+      }
+    }
+    if (candidates.length > 0) break; // district first, then city
+  }
+  return pickMostSpecific(candidates);
+}
+
+function resolveAgencyCityNamedInText(
+  input: EstateWebLocationSourcesInput,
+): EstateWebLocation | undefined {
+  const agencyLocation = input.agencyCity?.trim()
+    ? resolveEstateWebLocation(input.agencyCity, null)
+    : undefined;
+  if (!agencyLocation) return undefined;
+  const name = normalizeEstateWebPlaceLabel(agencyLocation.name);
+  const text = ` ${normalizeEstateWebPlaceLabel(
+    [input.city, input.district, input.rawLocation, input.title]
+      .filter(Boolean)
+      .join(' ')
+      .replace(/[^\p{L}\p{N}]+/gu, ' '),
+  )} `;
+  return text.includes(` ${name} `) ? agencyLocation : undefined;
 }
 
 /**

@@ -7,6 +7,14 @@ Format:
 
 ---
 
+## 2026-12-12 · Claude · missing EstateWeb location ids
+- **Prompt:** "find the properties that where created yesterday and find their estateweb location id ... tell me why we couldnt find their location id and fix it"
+- **Problem:** 3 held listings from 11 Dec had no location. 2 ioniansunproperties: AI city "Άνω Βολίμα", the catalog has "Άνω Βολίμες"; no coordinates, Google found nothing, and the resolver had no fallback even though the title says "Ζάκυνθος" (the agency city). The resolve job also never copied a found id to user rows with no id (Prisma `NOT {id: x}` excludes NULLs). 1 greekestate listing is in Dubai: no Greek location exists, left as is.
+- **Fix:** when nothing else matches, the resolver tries the other singular/plural form inside the agency's prefecture, then the agency city if the listing text names it (old-vs-new over 17,507 properties: 63 change, all null -> a location). Propagation filter fixed.
+- **Live data:** 2 ioniansun properties + user_properties set to 108065 (Άνω Βολίμες), via the resolve job.
+- **Files:** `api/src/integrations/estateweb/utils/estateweb-location-lookup.util.ts` (+spec), `api/src/modules/user-properties/services/resolve-estateweb-location-job.service.ts`, `docs/ESTATEWEB-LOCATION-ACCURACY-FIXES.md`
+- **Open:** deploy.
+
 ## 2026-12-11 · Claude · onboard 5 agencies + scrapers
 - **Prompt:** "/scraper-generation" add agencies (ioniansunproperties, greekestate, realestatesivota, estiaproperty, samoshome) with "(WATERMARK 5)" / "(NO WATERMARK ΟΛΑ)" photo notes
 - **Live data:** 5 agencies created + tracked for akinitakritis@gmail.com, publishing copied, EstateWeb connected, CRM ids 47823/46075/47585/47078/45997; photo settings: greekestate/estia/samoshome remove_watermark first 5, all images; ionian/sivota no removal, all images.
@@ -16,6 +24,14 @@ Format:
 - **Crawls:** the scheduler's 6h catch-up started greekestate, ioniansun, estia, sivota right after the scrapers were written (11 Dec, ~09:00 Athens slot), on the pre-deploy code.
 - **greekestate blocked on the server:** a proof-of-work "Browser verification" plus IP ban for the datacenter IP; first crawl read only 57 of 241 detail pages (155 `access barrier`, 26 not reached). Scraper set BROKEN (desktop app crawl) and its detail retry cancelled. Skill §6 now requires a load test from the API server.
 - **Open:** API deploy, then set samoshome scraper to TESTING. ioniansun: two listings share code 21971; coordinates mostly village-level. sivota: no coordinates on the site. estia: 1 listing at 0,0 on the site.
+
+## 2026-12-12 · Claude · realestatesivota map pins
+- **Prompt:** "this agency properties, do not have an address map mark"
+- **Problem:** realestatesivota pages have no coordinates, only a Google embed of a village-level address (`maps?q=...`); all 143 properties had none. Also a re-normalization with no coordinates overwrote stored ones with null.
+- **Live data:** geocoded each listing's own map address (Google, Θεσπρωτία) -> 142 properties + their user_properties got coordinates (23 distinct village points); 2 listings have no address on their map.
+- **Fix:** re-crawl keeps existing coordinates when the new record has none (before the history diff).
+- **Files:** `api/src/modules/properties/services/property-normalization.service.ts`
+- **Open:** new sivota listings still arrive without coordinates (address maps aren't geocoded at crawl); ioniansunproperties 81/96 without coordinates not checked (site refuses scripted requests from here).
 
 ## 2026-12-11 · Claude · image limit for WATERMARK 5 agencies
 - **Prompt:** "WATERMARK 5 … means remove watermark to 5 and keep 5 images … (WATERMARK 5-10) is to keep 10 images and remove watermark to 5"
