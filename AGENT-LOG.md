@@ -12,6 +12,7 @@ Format:
 - **Problem:** 3 held listings from 11 Dec had no location. 2 ioniansunproperties: AI city "Άνω Βολίμα", the catalog has "Άνω Βολίμες"; no coordinates, Google found nothing, and the resolver had no fallback even though the title says "Ζάκυνθος" (the agency city). The resolve job also never copied a found id to user rows with no id (Prisma `NOT {id: x}` excludes NULLs). 1 greekestate listing is in Dubai: no Greek location exists, left as is.
 - **Fix:** when nothing else matches, the resolver tries the other singular/plural form inside the agency's prefecture, then the agency city if the listing text names it (old-vs-new over 17,507 properties: 63 change, all null -> a location). Propagation filter fixed.
 - **Live data:** 2 ioniansun properties + user_properties set to 108065 (Άνω Βολίμες), via the resolve job.
+- **CRM push (user asked):** both pushed, EstateWeb 70858 (24 photos) and 70859 (21 photos), photos verified live.
 - **Files:** `api/src/integrations/estateweb/utils/estateweb-location-lookup.util.ts` (+spec), `api/src/modules/user-properties/services/resolve-estateweb-location-job.service.ts`, `docs/ESTATEWEB-LOCATION-ACCURACY-FIXES.md`
 - **Open:** deploy.
 
