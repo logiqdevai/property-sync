@@ -15,7 +15,7 @@
     "migrate:local": "dotenv -e .env.local -- npx prisma migrate dev --name new-migration && npx prisma generate",
     "migrate:dev": "dotenv -e .env.development -- npx prisma migrate dev --name init && npx prisma generate",
     "migrate:prod": "dotenv -e .env.production -- npx prisma migrate deploy",
-    "migrate:staging": "dotenv -e .env.staging -- npx prisma migrate dev --name init && npx prisma generate",
+    "migrate:staging": "dotenv -e .env.staging -- npx prisma migrate deploy && npx prisma generate",
     "studio:local": "npx dotenv -e .env.local -- npx prisma studio",
     "studio:dev": "npx dotenv -e .env.development -- npx prisma studio",
     "studio:prod": "npx dotenv -e .env.production -- npx prisma studio",

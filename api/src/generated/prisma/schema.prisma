@@ -1049,6 +1049,11 @@ model UserProperty {
   // hand-edited property. Lets the crawl tell photos the agency added since
   // (appended) and removed since (dropped) from ones the user chose not to keep.
   images_curated_source_seen Json?
+  // Fields the user changed by hand (UpdateUserPropertyDto keys, e.g. "title",
+  // "description", "estateweb_energy_class_id"). A re-crawl keeps the user's value for
+  // these instead of the agency's. Price fields and status are never recorded here:
+  // they always follow the agency. Cleared by "resync from source".
+  user_edited_fields         String[]       @default([])
   normalized_data            Json?
   estateweb_type_id          Int?
   estateweb_location_id      Int?

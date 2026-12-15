@@ -92,6 +92,11 @@ import {
   upsertEstateWebRoadTypeInCmsFields,
 } from '@/modules/properties/utils/property-cms-field-mapper.util';
 import {
+  applyUserEditedFields,
+  detectUserEditedFields,
+  mergeUserEditedFields,
+} from './utils/user-edited-fields.util';
+import {
   applyTextTruncatePieces,
   buildLocalizedTruncateUpdates,
   didTextTruncateChange,
@@ -910,16 +915,31 @@ export class UserPropertiesService {
       (dto.description !== undefined &&
         dto.description !== existing.description);
 
+    const data = this.buildUserPropertyUpdateData(
+      dto,
+      pendingCrmUpdate,
+      existing.cms_fields,
+      existing.estateweb_type_id,
+    );
+    // Remember what the user changed by hand so the next crawl keeps it
+    // (prices and status are not recorded: they always follow the agency).
+    const editedNow = detectUserEditedFields(
+      existing as unknown as Record<string, unknown>,
+      data as Record<string, unknown>,
+      {
+        estateweb_energy_class_id: dto.estateweb_energy_class_id,
+        estateweb_road_type_id: dto.estateweb_road_type_id,
+      },
+    );
+    if (editedNow.length > 0) {
+      data.user_edited_fields = mergeUserEditedFields(
+        existing.user_edited_fields,
+        editedNow,
+      );
+    }
+
     const updated = serializePropertyForApi(
-      await this.prisma.userProperty.update({
-        where: { id },
-        data: this.buildUserPropertyUpdateData(
-          dto,
-          pendingCrmUpdate,
-          existing.cms_fields,
-          existing.estateweb_type_id,
-        ),
-      }),
+      await this.prisma.userProperty.update({ where: { id }, data }),
     );
 
     if (contentChanged) {
@@ -4048,6 +4068,8 @@ export class UserPropertiesService {
             tracker?.max_image_count,
           ),
           is_modified: false,
+          // Back to the agency's data: nothing stays protected from crawls.
+          user_edited_fields: [],
           last_synced_at: new Date(),
         },
       }),
@@ -4688,8 +4710,11 @@ export class UserPropertiesService {
             hashOfIdentity: hashSourceIdentity,
           })
         : null;
+      // Fields the user edited by hand keep the user's value; everything else
+      // (always including prices and status) follows the agency.
+      const crawlFields = applyUserEditedFields(canonicalFields, existing);
       const effectiveFields = {
-        ...canonicalFields,
+        ...crawlFields,
         images: curated
           ? curated.images.length > 0
             ? (curated.images as Prisma.JsonValue)
@@ -4731,9 +4756,9 @@ export class UserPropertiesService {
         );
       const contentChanged =
         this.normalizeComparableValue(existing.title) !==
-          this.normalizeComparableValue(canonicalFields.title) ||
+          this.normalizeComparableValue(effectiveFields.title) ||
         this.normalizeComparableValue(existing.description) !==
-          this.normalizeComparableValue(canonicalFields.description);
+          this.normalizeComparableValue(effectiveFields.description);
 
       await this.prisma.userProperty.update({
         where: { id: existing.id },

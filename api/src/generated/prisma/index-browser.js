@@ -536,6 +536,7 @@ exports.Prisma.UserPropertyScalarFieldEnum = {
   images_curated_at: 'images_curated_at',
   images_curated_cap: 'images_curated_cap',
   images_curated_source_seen: 'images_curated_source_seen',
+  user_edited_fields: 'user_edited_fields',
   normalized_data: 'normalized_data',
   estateweb_type_id: 'estateweb_type_id',
   estateweb_location_id: 'estateweb_location_id',

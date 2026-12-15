@@ -34584,6 +34584,7 @@ export namespace Prisma {
     images_curated_at: number
     images_curated_cap: number
     images_curated_source_seen: number
+    user_edited_fields: number
     normalized_data: number
     estateweb_type_id: number
     estateweb_location_id: number
@@ -34764,6 +34765,7 @@ export namespace Prisma {
     images_curated_at?: true
     images_curated_cap?: true
     images_curated_source_seen?: true
+    user_edited_fields?: true
     normalized_data?: true
     estateweb_type_id?: true
     estateweb_location_id?: true
@@ -34903,6 +34905,7 @@ export namespace Prisma {
     images_curated_at: Date | null
     images_curated_cap: number | null
     images_curated_source_seen: JsonValue | null
+    user_edited_fields: string[]
     normalized_data: JsonValue | null
     estateweb_type_id: number | null
     estateweb_location_id: number | null
@@ -34974,6 +34977,7 @@ export namespace Prisma {
     images_curated_at?: boolean
     images_curated_cap?: boolean
     images_curated_source_seen?: boolean
+    user_edited_fields?: boolean
     normalized_data?: boolean
     estateweb_type_id?: boolean
     estateweb_location_id?: boolean
@@ -35033,6 +35037,7 @@ export namespace Prisma {
     images_curated_at?: boolean
     images_curated_cap?: boolean
     images_curated_source_seen?: boolean
+    user_edited_fields?: boolean
     normalized_data?: boolean
     estateweb_type_id?: boolean
     estateweb_location_id?: boolean
@@ -35087,6 +35092,7 @@ export namespace Prisma {
     images_curated_at?: boolean
     images_curated_cap?: boolean
     images_curated_source_seen?: boolean
+    user_edited_fields?: boolean
     normalized_data?: boolean
     estateweb_type_id?: boolean
     estateweb_location_id?: boolean
@@ -35141,6 +35147,7 @@ export namespace Prisma {
     images_curated_at?: boolean
     images_curated_cap?: boolean
     images_curated_source_seen?: boolean
+    user_edited_fields?: boolean
     normalized_data?: boolean
     estateweb_type_id?: boolean
     estateweb_location_id?: boolean
@@ -35161,7 +35168,7 @@ export namespace Prisma {
     updated_at?: boolean
   }
 
-  export type UserPropertyOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "user_id" | "canonical_property_id" | "property_id" | "internal_id" | "integration_property_id" | "title" | "description" | "listing_type" | "property_type" | "status" | "price" | "currency" | "city" | "district" | "address" | "postal_code" | "country" | "latitude" | "longitude" | "square_meters" | "bedrooms" | "bathrooms" | "floor" | "construction_year" | "renovation_year" | "features" | "images" | "images_curated_at" | "images_curated_cap" | "images_curated_source_seen" | "normalized_data" | "estateweb_type_id" | "estateweb_location_id" | "estateweb_scope_id" | "cms_fields" | "cms_metadata" | "video_url" | "distance_airport" | "distance_port" | "distance_beach" | "price_start" | "price_web" | "duplicate_group_id" | "is_modified" | "pending_crm_update" | "last_synced_at" | "created_at" | "updated_at", ExtArgs["result"]["userProperty"]>
+  export type UserPropertyOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "user_id" | "canonical_property_id" | "property_id" | "internal_id" | "integration_property_id" | "title" | "description" | "listing_type" | "property_type" | "status" | "price" | "currency" | "city" | "district" | "address" | "postal_code" | "country" | "latitude" | "longitude" | "square_meters" | "bedrooms" | "bathrooms" | "floor" | "construction_year" | "renovation_year" | "features" | "images" | "images_curated_at" | "images_curated_cap" | "images_curated_source_seen" | "user_edited_fields" | "normalized_data" | "estateweb_type_id" | "estateweb_location_id" | "estateweb_scope_id" | "cms_fields" | "cms_metadata" | "video_url" | "distance_airport" | "distance_port" | "distance_beach" | "price_start" | "price_web" | "duplicate_group_id" | "is_modified" | "pending_crm_update" | "last_synced_at" | "created_at" | "updated_at", ExtArgs["result"]["userProperty"]>
   export type UserPropertyInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     user?: boolean | UserDefaultArgs<ExtArgs>
     canonical_property?: boolean | PropertyDefaultArgs<ExtArgs>
@@ -35222,6 +35229,7 @@ export namespace Prisma {
       images_curated_at: Date | null
       images_curated_cap: number | null
       images_curated_source_seen: Prisma.JsonValue | null
+      user_edited_fields: string[]
       normalized_data: Prisma.JsonValue | null
       estateweb_type_id: number | null
       estateweb_location_id: number | null
@@ -35700,6 +35708,7 @@ export namespace Prisma {
     readonly images_curated_at: FieldRef<"UserProperty", 'DateTime'>
     readonly images_curated_cap: FieldRef<"UserProperty", 'Int'>
     readonly images_curated_source_seen: FieldRef<"UserProperty", 'Json'>
+    readonly user_edited_fields: FieldRef<"UserProperty", 'String[]'>
     readonly normalized_data: FieldRef<"UserProperty", 'Json'>
     readonly estateweb_type_id: FieldRef<"UserProperty", 'Int'>
     readonly estateweb_location_id: FieldRef<"UserProperty", 'Int'>
@@ -52415,6 +52424,7 @@ export namespace Prisma {
     images_curated_at: 'images_curated_at',
     images_curated_cap: 'images_curated_cap',
     images_curated_source_seen: 'images_curated_source_seen',
+    user_edited_fields: 'user_edited_fields',
     normalized_data: 'normalized_data',
     estateweb_type_id: 'estateweb_type_id',
     estateweb_location_id: 'estateweb_location_id',
@@ -55752,6 +55762,7 @@ export namespace Prisma {
     images_curated_at?: DateTimeNullableFilter<"UserProperty"> | Date | string | null
     images_curated_cap?: IntNullableFilter<"UserProperty"> | number | null
     images_curated_source_seen?: JsonNullableFilter<"UserProperty">
+    user_edited_fields?: StringNullableListFilter<"UserProperty">
     normalized_data?: JsonNullableFilter<"UserProperty">
     estateweb_type_id?: IntNullableFilter<"UserProperty"> | number | null
     estateweb_location_id?: IntNullableFilter<"UserProperty"> | number | null
@@ -55810,6 +55821,7 @@ export namespace Prisma {
     images_curated_at?: SortOrderInput | SortOrder
     images_curated_cap?: SortOrderInput | SortOrder
     images_curated_source_seen?: SortOrderInput | SortOrder
+    user_edited_fields?: SortOrder
     normalized_data?: SortOrderInput | SortOrder
     estateweb_type_id?: SortOrderInput | SortOrder
     estateweb_location_id?: SortOrderInput | SortOrder
@@ -55872,6 +55884,7 @@ export namespace Prisma {
     images_curated_at?: DateTimeNullableFilter<"UserProperty"> | Date | string | null
     images_curated_cap?: IntNullableFilter<"UserProperty"> | number | null
     images_curated_source_seen?: JsonNullableFilter<"UserProperty">
+    user_edited_fields?: StringNullableListFilter<"UserProperty">
     normalized_data?: JsonNullableFilter<"UserProperty">
     estateweb_type_id?: IntNullableFilter<"UserProperty"> | number | null
     estateweb_location_id?: IntNullableFilter<"UserProperty"> | number | null
@@ -55930,6 +55943,7 @@ export namespace Prisma {
     images_curated_at?: SortOrderInput | SortOrder
     images_curated_cap?: SortOrderInput | SortOrder
     images_curated_source_seen?: SortOrderInput | SortOrder
+    user_edited_fields?: SortOrder
     normalized_data?: SortOrderInput | SortOrder
     estateweb_type_id?: SortOrderInput | SortOrder
     estateweb_location_id?: SortOrderInput | SortOrder
@@ -55990,6 +56004,7 @@ export namespace Prisma {
     images_curated_at?: DateTimeNullableWithAggregatesFilter<"UserProperty"> | Date | string | null
     images_curated_cap?: IntNullableWithAggregatesFilter<"UserProperty"> | number | null
     images_curated_source_seen?: JsonNullableWithAggregatesFilter<"UserProperty">
+    user_edited_fields?: StringNullableListFilter<"UserProperty">
     normalized_data?: JsonNullableWithAggregatesFilter<"UserProperty">
     estateweb_type_id?: IntNullableWithAggregatesFilter<"UserProperty"> | number | null
     estateweb_location_id?: IntNullableWithAggregatesFilter<"UserProperty"> | number | null
@@ -60187,6 +60202,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -60245,6 +60261,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -60299,6 +60316,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -60357,6 +60375,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -60413,6 +60432,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -60463,6 +60483,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -60515,6 +60536,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -64409,6 +64431,7 @@ export namespace Prisma {
     images_curated_at?: SortOrder
     images_curated_cap?: SortOrder
     images_curated_source_seen?: SortOrder
+    user_edited_fields?: SortOrder
     normalized_data?: SortOrder
     estateweb_type_id?: SortOrder
     estateweb_location_id?: SortOrder
@@ -68008,6 +68031,10 @@ export namespace Prisma {
     update?: XOR<XOR<CrawlRunUpdateToOneWithWhereWithoutProperty_historyInput, CrawlRunUpdateWithoutProperty_historyInput>, CrawlRunUncheckedUpdateWithoutProperty_historyInput>
   }
 
+  export type UserPropertyCreateuser_edited_fieldsInput = {
+    set: string[]
+  }
+
   export type UserCreateNestedOneWithoutSaved_propertiesInput = {
     create?: XOR<UserCreateWithoutSaved_propertiesInput, UserUncheckedCreateWithoutSaved_propertiesInput>
     connectOrCreate?: UserCreateOrConnectWithoutSaved_propertiesInput
@@ -68074,6 +68101,11 @@ export namespace Prisma {
     connectOrCreate?: UserPropertyClientCreateOrConnectWithoutUser_propertyInput | UserPropertyClientCreateOrConnectWithoutUser_propertyInput[]
     createMany?: UserPropertyClientCreateManyUser_propertyInputEnvelope
     connect?: UserPropertyClientWhereUniqueInput | UserPropertyClientWhereUniqueInput[]
+  }
+
+  export type UserPropertyUpdateuser_edited_fieldsInput = {
+    set?: string[]
+    push?: string | string[]
   }
 
   export type UserUpdateOneRequiredWithoutSaved_propertiesNestedInput = {
@@ -69813,6 +69845,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -69869,6 +69902,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -70209,6 +70243,7 @@ export namespace Prisma {
     images_curated_at?: DateTimeNullableFilter<"UserProperty"> | Date | string | null
     images_curated_cap?: IntNullableFilter<"UserProperty"> | number | null
     images_curated_source_seen?: JsonNullableFilter<"UserProperty">
+    user_edited_fields?: StringNullableListFilter<"UserProperty">
     normalized_data?: JsonNullableFilter<"UserProperty">
     estateweb_type_id?: IntNullableFilter<"UserProperty"> | number | null
     estateweb_location_id?: IntNullableFilter<"UserProperty"> | number | null
@@ -76242,6 +76277,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -76298,6 +76334,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -77678,6 +77715,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -77735,6 +77773,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -77904,6 +77943,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -77961,6 +78001,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -78705,6 +78746,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -78762,6 +78804,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -78831,6 +78874,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -78888,6 +78932,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -79431,6 +79476,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -79488,6 +79534,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -79777,6 +79824,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -79834,6 +79882,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -80053,6 +80102,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -80110,6 +80160,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -80253,6 +80304,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -80310,6 +80362,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -80580,6 +80633,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -80781,6 +80835,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -80837,6 +80892,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -80892,6 +80948,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -83197,6 +83254,7 @@ export namespace Prisma {
     images_curated_at?: Date | string | null
     images_curated_cap?: number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyCreateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: number | null
     estateweb_location_id?: number | null
@@ -83287,6 +83345,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -83343,6 +83402,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null
@@ -83398,6 +83458,7 @@ export namespace Prisma {
     images_curated_at?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     images_curated_cap?: NullableIntFieldUpdateOperationsInput | number | null
     images_curated_source_seen?: NullableJsonNullValueInput | InputJsonValue
+    user_edited_fields?: UserPropertyUpdateuser_edited_fieldsInput | string[]
     normalized_data?: NullableJsonNullValueInput | InputJsonValue
     estateweb_type_id?: NullableIntFieldUpdateOperationsInput | number | null
     estateweb_location_id?: NullableIntFieldUpdateOperationsInput | number | null

@@ -7,6 +7,20 @@ Format:
 
 ---
 
+## 2026-12-15 · Claude · migrate:staging asked to reset the live DB
+- **Prompt:** "fix this first" (`npm run migrate:staging` -> "migration 20261114140000_add_openai_translation_provider was modified after it was applied ... reset")
+- **Problem:** the "hide Gemini" UPDATE was appended to that migration after it ran on the live DB, so its checksum changed and the UPDATE never ran (Gemini still visible). `migrate:staging` used `migrate dev`, which offers a reset of the live DB.
+- **Fix:** migration restored to its applied content (checksum matches again); the UPDATE moved to new migration `20261114150000_hide_gemini_integration`; `migrate:staging` now runs `migrate deploy`.
+- **Files:** `api/prisma/migrations/20261114140000_add_openai_translation_provider/migration.sql`, `api/prisma/migrations/20261114150000_hide_gemini_integration/`, `api/package.json`
+- **Open:** run `npm run migrate:staging` (applies the Gemini hide + user_edited_fields).
+
+## 2026-12-15 · Claude · user edits survive re-crawls
+- **Prompt:** "protect user-edited text fields from crawl overwrites but skip the price, the price should always be updated"
+- **Problem:** when the agency changed a listing, the next crawl overwrote the user's own title, description and other edits with the agency's data (only photos were protected).
+- **Fix:** new `user_properties.user_edited_fields`; a user edit records each changed field and the crawl keeps the user's value for those. Price, first/web price, currency and status always follow the agency. Location resolve jobs skip a user-picked location. "Resync from source" clears the list.
+- **Files:** `api/prisma/schema.prisma`, migration `20261215120000_add_user_property_user_edited_fields`, `api/src/modules/user-properties/utils/user-edited-fields.util.ts` (+spec), `api/src/modules/user-properties/user-properties.service.ts`, `api/src/modules/user-properties/services/resolve-estateweb-location-job.service.ts`
+- **Open:** deploy + migrate. Edits made before this change aren't recorded, so they're still unprotected until the user edits them again.
+
 ## 2026-12-12 · Claude · missing EstateWeb location ids
 - **Prompt:** "find the properties that where created yesterday and find their estateweb location id ... tell me why we couldnt find their location id and fix it"
 - **Problem:** 3 held listings from 11 Dec had no location. 2 ioniansunproperties: AI city "Άνω Βολίμα", the catalog has "Άνω Βολίμες"; no coordinates, Google found nothing, and the resolver had no fallback even though the title says "Ζάκυνθος" (the agency city). The resolve job also never copied a found id to user rows with no id (Prisma `NOT {id: x}` excludes NULLs). 1 greekestate listing is in Dubai: no Greek location exists, left as is.

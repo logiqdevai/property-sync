@@ -147,9 +147,17 @@ export class ResolveEstateWebLocationJobService {
         city: true,
         postal_code: true,
         country: true,
+        user_edited_fields: true,
       },
     });
-    const ids = rows.filter((row) => sameLocationInputs(row, property)).map((row) => row.id);
+    // Filtered here, not with a Prisma NOT: a NOT over a NULL column silently drops the row.
+    const ids = rows
+      .filter(
+        (row) =>
+          !row.user_edited_fields?.includes('estateweb_location_id') &&
+          sameLocationInputs(row, property),
+      )
+      .map((row) => row.id);
     if (ids.length === 0) return;
     await this.prisma.userProperty.updateMany({
       where: { id: { in: ids } },
@@ -251,6 +259,7 @@ export class ResolveEstateWebLocationJobService {
         title: true,
         description: true,
         estateweb_location_id: true,
+        user_edited_fields: true,
       },
     });
 
@@ -260,6 +269,14 @@ export class ResolveEstateWebLocationJobService {
         status: 'failed',
         error: 'Property not found',
       };
+    }
+
+    // The user picked this location by hand: never replace it with a resolved one.
+    if (
+      property.estateweb_location_id != null &&
+      property.user_edited_fields?.includes('estateweb_location_id')
+    ) {
+      return { entity_id: data.entity_id, status: 'unchanged', title: property.title };
     }
 
     try {
