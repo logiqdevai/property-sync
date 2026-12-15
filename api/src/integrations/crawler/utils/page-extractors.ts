@@ -296,7 +296,35 @@ export function extractDetailPage(
     (value || '').replace(/\s+/g, ' ').trim();
 
   let externalId: string | null = null;
-  if (cfg?.external_id_source === 'selector' && cfg.external_id_selector) {
+  if (
+    cfg?.external_id_source === 'selector' &&
+    cfg.external_id_selector &&
+    (cfg.external_id_attribute || cfg.external_id_pattern)
+  ) {
+    // Exact form: the code is read from an attribute and/or picked out by the
+    // configured pattern (a site that prints its code in several formats, e.g.
+    // "Κωδικός : 42520" / "RH-42520-property", but always has it in one place
+    // such as WordPress's body class "postid-42520").
+    const el = document.querySelector(cfg.external_id_selector);
+    const source = cleanText(
+      cfg.external_id_attribute
+        ? el?.getAttribute(cfg.external_id_attribute)
+        : el?.textContent,
+    );
+    if (cfg.external_id_pattern) {
+      try {
+        const match = source.match(new RegExp(cfg.external_id_pattern));
+        externalId = (match?.[1] ?? match?.[0] ?? '').trim() || null;
+      } catch {
+        externalId = null;
+      }
+    } else {
+      externalId = source || null;
+    }
+  } else if (
+    cfg?.external_id_source === 'selector' &&
+    cfg.external_id_selector
+  ) {
     const el = document.querySelector(cfg.external_id_selector);
     const rawText = cleanText(el?.textContent);
     // A code never contains a currency sign. A positional selector that landed

@@ -212,6 +212,48 @@ describe('page extractors (served to the desktop crawler as source)', () => {
     expect(first.raw_detail_text).toBe('Generated summary.');
   });
 
+  // stathopoulosmesitiko prints its code as "Κωδικός : 42520", "RH-42520-property",
+  // or nothing; WordPress's body class always holds the same number.
+  it('reads the code from an attribute with a pattern', async () => {
+    const cfg = {
+      external_id_source: 'selector',
+      external_id_selector: 'body',
+      external_id_attribute: 'class',
+      external_id_pattern: 'postid-(\\d+)',
+    };
+    await serve(
+      'https://agency.example/property/villa-41377/',
+      `<html><body class="single postid-41377 property-template"><span class="property-meta-id">Κωδικός :</span></body></html>`,
+    );
+    const fromBlank = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      cfg,
+    );
+    await serve(
+      'https://agency.example/property/oikopedo-33363/',
+      `<html><body class="single postid-33363"><span class="property-meta-id">RH-33363-property</span></body></html>`,
+    );
+    const fromRh = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      cfg,
+    );
+    await serve(
+      'https://agency.example/property/no-post/',
+      `<html><body class="page"></body></html>`,
+    );
+    const none = await runAsSource<ReturnType<typeof extractDetailPage>>(
+      page,
+      extractDetailPage,
+      cfg,
+    );
+
+    expect(fromBlank.external_id).toBe('41377');
+    expect(fromRh.external_id).toBe('33363');
+    expect(none.external_id).toBeNull();
+  });
+
   it('reads "Label: <b>value</b>" rows after an icon', async () => {
     await serve(
       'https://agency.example/property/16',

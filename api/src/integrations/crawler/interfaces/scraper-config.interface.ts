@@ -43,6 +43,12 @@ export interface DetailPageConfig {
   features_selector?: string;
   external_id_source?: 'url_path' | 'selector';
   external_id_selector?: string;
+  // Read this attribute of the external_id_selector element instead of its text
+  // (e.g. 'class' on 'body', where WordPress writes "postid-42520").
+  external_id_attribute?: string;
+  // Regex applied to that text/attribute; the first capture group is the code
+  // (e.g. 'postid-(\\d+)'). No match means no code (URL fallback).
+  external_id_pattern?: string;
   // When set, overrides raw.title / raw.price with the (usually more complete/clean)
   // text found on the detail page, since listing cards often have shorter/dirtier text.
   title_selector?: string;

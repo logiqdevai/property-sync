@@ -206,6 +206,165 @@ describe('CmsSyncProcessor.executeSingleOperation: CREATE safety', () => {
   });
 });
 
+describe('CmsSyncProcessor.executeOperations: catalog for a fallback CREATE', () => {
+  // realnaxos 1231 / lafazanihomes 3460: a batch of UPDATEs only, the linked
+  // listing was gone, the fallback CREATE found no catalog and was refused.
+  it('loads the catalog when an UPDATE-only batch falls back to a CREATE', async () => {
+    const userProperty = {
+      id: 'up-1',
+      user_id: 'user-1',
+      title: 'Flat',
+      internal_id: '1231',
+      property_id: '1231',
+      integration_property_id: null,
+    } as unknown as UserProperty;
+    const prisma = {
+      userProperty: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ integration_property_id: null }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      cmsSyncRun: {
+        findUnique: jest.fn().mockResolvedValue({ status: 'PENDING' }),
+      },
+    };
+    const adapter = {
+      pushCreate: jest
+        .fn()
+        .mockResolvedValue({ integration_property_id: 'new-1' }),
+    };
+    const reconciliation = {
+      loadCatalog: jest
+        .fn()
+        .mockResolvedValue({ byCode: new Map(), pushSiteIds: new Set() }),
+      reconcileCreate: jest
+        .fn()
+        .mockResolvedValue({ matched: false, shouldUpdate: false }),
+    };
+    const processor = new CmsSyncProcessor(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      reconciliation as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const result = await (
+      processor as unknown as {
+        executeOperations: (...args: unknown[]) => Promise<{
+          created: number;
+          failed: number;
+        }>;
+      }
+    ).executeOperations(
+      'run-1',
+      adapter,
+      'integration-1',
+      [
+        {
+          user_property_id: 'up-1',
+          operation: 'UPDATE',
+          duplicate_group_id: null,
+          is_representative: true,
+        },
+      ],
+      new Map([['up-1', userProperty]]),
+      1,
+      0,
+      null,
+      false,
+    );
+
+    expect(reconciliation.loadCatalog).toHaveBeenCalledTimes(1);
+    expect(reconciliation.reconcileCreate).toHaveBeenCalledTimes(1);
+    expect(adapter.pushCreate).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ created: 1, failed: 0 });
+  });
+});
+
+describe('CmsSyncProcessor.executeSingleOperation: REMOVE of a shared listing', () => {
+  function setup(sharedWith: string | null) {
+    const userProperty = {
+      id: 'up-old',
+      user_id: 'user-1',
+      title: 'Flat',
+      integration_property_id: '57775',
+    } as unknown as UserProperty;
+    const prisma = {
+      userProperty: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ integration_property_id: '57775' }),
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(sharedWith ? { id: sharedWith } : null),
+        update: jest.fn().mockResolvedValue({}),
+      },
+    };
+    const adapter = { pushRemove: jest.fn().mockResolvedValue(undefined) };
+    const processor = new CmsSyncProcessor(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const run = () =>
+      (
+        processor as unknown as {
+          executeSingleOperation: (...args: unknown[]) => Promise<{
+            success: boolean;
+          }>;
+        }
+      ).executeSingleOperation(
+        adapter,
+        'integration-1',
+        {
+          user_property_id: 'up-old',
+          operation: 'REMOVE',
+          duplicate_group_id: null,
+          is_representative: true,
+        },
+        new Map([['up-old', userProperty]]),
+        null,
+        null,
+        false,
+      );
+    return { run, adapter, prisma };
+  }
+
+  it('keeps the listing live and only unlinks when another live property uses it', async () => {
+    const { run, adapter, prisma } = setup('up-live');
+
+    const result = await run();
+
+    expect(adapter.pushRemove).not.toHaveBeenCalled();
+    expect(prisma.userProperty.update).toHaveBeenCalledWith({
+      where: { id: 'up-old' },
+      data: { integration_property_id: null },
+    });
+    expect(result).toMatchObject({ success: true });
+  });
+
+  it('unpublishes when no other live property uses the listing', async () => {
+    const { run, adapter } = setup(null);
+
+    await run();
+
+    expect(adapter.pushRemove).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('CmsSyncProcessor.process: one run per CRM account', () => {
   function setup(lockFree: boolean) {
     const redis = {

@@ -286,6 +286,7 @@ interface DetailPageConfig {
   description_join_all?: boolean;       // use EVERY match of description_selector, joined (optional extra blocks)
   specs_selector?: string; features_selector?: string;
   external_id_source?: 'url_path' | 'selector'; external_id_selector?: string;
+  external_id_attribute?: string; external_id_pattern?: string;  // exact read, see §4b
   title_selector?: string; price_selector?: string; location_selector?: string;
 }
 
@@ -364,6 +365,12 @@ must be the public code. Rules:
   a card field named `listing_code` (or `internal_id`), a spec row labelled like "Κωδικός"/"Code"/"Ref",
   then the description/title text. Point `external_id_selector` at the element holding **only** the code
   (no "Κωδικός:" label), so it never depends on the fallbacks.
+- If the visible code is printed in several formats across listings (a label on some, a theme default
+  such as "XX-123-property" on others, blank on a few), find one place that always holds the same
+  value, often an attribute, and read it exactly: `external_id_attribute` (attribute of the
+  `external_id_selector` element instead of its text) plus `external_id_pattern` (regex, first capture
+  group = the code; no match = no code). Check every listing that the result equals the number the page
+  shows where it shows one.
 - When the URL has no number (a slug), both fields get the public code. When no public code is found
   at all, **both fields get the URL id and the CRM receives the URL number**: that is the failure to
   avoid. It also happens on every listing whose detail page failed (e.g. a server-side bot block), so

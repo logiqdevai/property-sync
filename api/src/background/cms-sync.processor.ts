@@ -481,10 +481,15 @@ export class CmsSyncProcessor extends WorkerHost implements OnModuleInit {
     };
 
     const sleepMs = insertionIntervalSeconds * 1000;
-    const reconciliationCatalog = await this.loadReconciliationCatalog(
-      operations,
-      userIntegrationId,
-    );
+    // Loaded on the first CREATE, not only when the batch was queued with one: an
+    // UPDATE whose listing is gone or not ours also falls back to a CREATE, and
+    // without a catalog that CREATE is refused ("catalog unavailable").
+    let catalogPromise: Promise<EstateWebPropertyCatalog | null> | null = null;
+    const reconciliationCatalog = () =>
+      (catalogPromise ??=
+        this.estateWebPropertyReconciliationService.loadCatalog(
+          userIntegrationId,
+        ));
 
     for (let i = 0; i < operations.length; i += concurrentInsertions) {
       // Cancelling a run in the UI only flips its DB row; without this check a
@@ -525,7 +530,10 @@ export class CmsSyncProcessor extends WorkerHost implements OnModuleInit {
     userIntegrationId: string,
     operation: CmsSyncBatchOperation,
     userProperties: Map<string, UserProperty>,
-    reconciliationCatalog: EstateWebPropertyCatalog | null,
+    catalogSource:
+      | EstateWebPropertyCatalog
+      | null
+      | (() => Promise<EstateWebPropertyCatalog | null>),
     crawlRunId: string | null,
     watermarkManualSelection: boolean,
     propertyNote?: string,
@@ -590,6 +598,10 @@ export class CmsSyncProcessor extends WorkerHost implements OnModuleInit {
     // turned out not to be ours (or has no link at all). Both must reconcile against the
     // account's existing EstateWeb listings first, or a blind POST can duplicate one.
     const runCreate = async (): Promise<CmsSyncOperationResult> => {
+      const reconciliationCatalog =
+        typeof catalogSource === 'function'
+          ? await catalogSource()
+          : catalogSource;
       if (!reconciliationCatalog) {
         return {
           user_property_id: operation.user_property_id,
@@ -759,6 +771,37 @@ export class CmsSyncProcessor extends WorkerHost implements OnModuleInit {
               success: false,
               property_title: propertyTitle,
               error: 'No integration property id for remove',
+            };
+          }
+          // The agency can list one property twice (two posts, one code), or a
+          // listing's old link can linger next to its new one: both of our rows
+          // then share this CRM listing. Unpublishing it for the row that went
+          // away would take down the copy that is still live (samoshouse Λ-484,
+          // 2026-12-14). Unlink this row only and leave the listing up.
+          const stillUsedBy = await this.prisma.userProperty.findFirst({
+            where: {
+              id: { not: userProperty.id },
+              user_id: userProperty.user_id,
+              integration_property_id: integrationId,
+              status: { not: 'REMOVED' },
+            },
+            select: { id: true },
+          });
+          if (stillUsedBy) {
+            await this.prisma.userProperty.update({
+              where: { id: userProperty.id },
+              data: { integration_property_id: null },
+            });
+            this.logger.warn(
+              `CMS sync op: property=${operation.user_property_id} REMOVE skipped: listing ${integrationId} is still used by live property ${stillUsedBy.id}; unlinked this one only`,
+            );
+            return {
+              user_property_id: operation.user_property_id,
+              operation: 'REMOVE',
+              success: true,
+              property_title: propertyTitle,
+              integration_property_id: integrationId,
+              skipped_push: true,
             };
           }
           await adapter.pushRemove(
@@ -1000,20 +1043,6 @@ export class CmsSyncProcessor extends WorkerHost implements OnModuleInit {
         result.removed++;
         break;
     }
-  }
-
-  private async loadReconciliationCatalog(
-    operations: CmsSyncBatchOperation[],
-    userIntegrationId: string,
-  ): Promise<EstateWebPropertyCatalog | null> {
-    const hasCreate = operations.some((op) => op.operation === 'CREATE');
-    if (!hasCreate) {
-      return null;
-    }
-
-    return this.estateWebPropertyReconciliationService.loadCatalog(
-      userIntegrationId,
-    );
   }
 
   private async markJobActive(job: Job<CmsSyncJobData>): Promise<string> {
