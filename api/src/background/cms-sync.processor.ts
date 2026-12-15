@@ -1,6 +1,7 @@
 import { HttpException, Logger, OnModuleInit } from '@nestjs/common';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
-import { Job } from 'bullmq';
+import { DelayedError, Job } from 'bullmq';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '@/core/databases/prisma/prisma.service';
 import { CMS_SYNC_QUEUE } from '@/core/queues/queues.constants';
 import { CmsSyncJobData } from '@/modules/cms-sync/interfaces/cms-sync-job.interface';
@@ -48,6 +49,20 @@ const CMS_SYNC_WORKER_CONCURRENCY = 1;
 // processors (generation.processor.ts, renormalization.processor.ts).
 const CMS_SYNC_JOB_LOCK_DURATION_MS = 30 * 60 * 1000;
 
+// One run at a time per CRM account, across every process that consumes the queue
+// (concurrency 1 is per process only). On 2026-11-24 two adamktimatiki runs for the
+// same EstateWeb account ran side by side: each had loaded its properties and the
+// account's listing catalog at its start, so neither saw the other's new listings
+// and ~100 listings were created twice. The lock lives in the queue's Redis and is
+// kept alive while the run works; a run that finds it taken waits and retries.
+const ACCOUNT_LOCK_TTL_MS = 5 * 60 * 1000;
+const ACCOUNT_LOCK_RENEW_MS = 60 * 1000;
+const ACCOUNT_LOCK_RETRY_DELAY_MS = 30 * 1000;
+const RENEW_IF_OWNER_LUA =
+  "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end";
+const RELEASE_IF_OWNER_LUA =
+  "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+
 interface StoredPayload {
   user_tracked_agency_id: string;
   user_integration_id?: string;
@@ -89,10 +104,88 @@ export class CmsSyncProcessor extends WorkerHost implements OnModuleInit {
     this.worker.concurrency = CMS_SYNC_WORKER_CONCURRENCY;
   }
 
-  async process(job: Job<CmsSyncJobData>): Promise<void> {
+  async process(job: Job<CmsSyncJobData>, token?: string): Promise<void> {
     const { cms_sync_run_id } = job.data;
     this.logger.log(`CMS sync job received: ${cms_sync_run_id}`);
 
+    const release = await this.acquireAccountLock(job, token);
+    try {
+      await this.processLocked(job);
+    } finally {
+      await release();
+    }
+  }
+
+  // Returns a release function; throws DelayedError (job re-queued, no attempt used)
+  // when another run holds this CRM account.
+  private async acquireAccountLock(
+    job: Job<CmsSyncJobData>,
+    token: string | undefined,
+  ): Promise<() => Promise<void>> {
+    const noop = async () => {};
+    const { cms_sync_run_id } = job.data;
+    let accountId: string;
+    try {
+      const run = await this.prisma.cmsSyncRun.findUnique({
+        where: { id: cms_sync_run_id },
+        select: { payload: true },
+      });
+      const trackerId = (run?.payload as unknown as StoredPayload | null)
+        ?.user_tracked_agency_id;
+      if (!trackerId) return noop;
+      accountId = (
+        await this.estateWebIntegrationResolver.resolveForUserTrackedAgencyId(
+          trackerId,
+        )
+      ).userIntegrationId;
+    } catch {
+      // processBatchJob reports the same resolution error properly.
+      return noop;
+    }
+
+    const redis = await this.worker.client;
+    const key = `cms-sync-account-lock:${accountId}`;
+    const owner = `${cms_sync_run_id}/${randomUUID()}`;
+    const acquired = await redis.set(
+      key,
+      owner,
+      'PX',
+      ACCOUNT_LOCK_TTL_MS,
+      'NX',
+    );
+    if (acquired !== 'OK') {
+      if (!token) {
+        this.logger.warn(
+          `CmsSyncRun ${cms_sync_run_id}: account ${accountId} is busy but the job has no token to delay it; running anyway`,
+        );
+        return noop;
+      }
+      this.logger.log(
+        `CmsSyncRun ${cms_sync_run_id}: another run is pushing to account ${accountId}; retrying in ${ACCOUNT_LOCK_RETRY_DELAY_MS / 1000}s`,
+      );
+      await job.moveToDelayed(Date.now() + ACCOUNT_LOCK_RETRY_DELAY_MS, token);
+      throw new DelayedError();
+    }
+
+    const renew = setInterval(() => {
+      redis
+        .eval(RENEW_IF_OWNER_LUA, 1, key, owner, String(ACCOUNT_LOCK_TTL_MS))
+        .catch((e: unknown) =>
+          this.logger.warn(
+            `CmsSyncRun ${cms_sync_run_id}: account lock renew failed: ${e instanceof Error ? e.message : String(e)}`,
+          ),
+        );
+    }, ACCOUNT_LOCK_RENEW_MS);
+    return async () => {
+      clearInterval(renew);
+      await redis
+        .eval(RELEASE_IF_OWNER_LUA, 1, key, owner)
+        .catch(() => undefined);
+    };
+  }
+
+  private async processLocked(job: Job<CmsSyncJobData>): Promise<void> {
+    const { cms_sync_run_id } = job.data;
     const logId = await this.markJobActive(job);
     const startedAt = new Date();
 
@@ -449,6 +542,17 @@ export class CmsSyncProcessor extends WorkerHost implements OnModuleInit {
     }
 
     const propertyTitle = userProperty.title;
+
+    // userProperties was loaded when the run started; a long run must not trust
+    // that snapshot's link, or a property linked since (by another run, a manual
+    // push) is created a second time.
+    const fresh = await this.prisma.userProperty.findUnique({
+      where: { id: userProperty.id },
+      select: { integration_property_id: true },
+    });
+    if (fresh) {
+      userProperty.integration_property_id = fresh.integration_property_id;
+    }
 
     this.logger.log(
       `CMS sync op start: property=${operation.user_property_id} operation=${operation.operation} integration=${userIntegrationId} type_id=${userProperty.estateweb_type_id ?? 'null'} location_id=${userProperty.estateweb_location_id ?? 'null'}`,

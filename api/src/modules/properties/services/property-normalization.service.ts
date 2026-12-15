@@ -1,4 +1,7 @@
-import { checkListingLiveness } from '../utils/listing-url-liveness.util';
+import {
+  checkListingLiveness,
+  siteReportsMissingListings,
+} from '../utils/listing-url-liveness.util';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -2094,12 +2097,38 @@ export class PropertyNormalizationService {
     },
   >(candidates: T[], crawlRunId: string): Promise<T[]> {
     const LANES = 8;
+    // A site that calls a made-up listing "live" (SPA answering 200 for any
+    // URL) proves nothing about real ones: its listings are not kept live.
+    const trustedOrigins = new Map<string, Promise<boolean>>();
+    const isTrusted = (url: string) => {
+      let origin: string;
+      try {
+        origin = new URL(url).origin;
+      } catch {
+        return Promise.resolve(false);
+      }
+      if (!trustedOrigins.has(origin)) {
+        trustedOrigins.set(
+          origin,
+          siteReportsMissingListings(url).then((trusted) => {
+            if (!trusted) {
+              this.logger.warn(
+                `Crawl ${crawlRunId}: ${origin} answers "live" for a listing that cannot exist — liveness check ignored for it`,
+              );
+            }
+            return trusted;
+          }),
+        );
+      }
+      return trustedOrigins.get(origin)!;
+    };
     const stillLive = new Set<string>();
     let next = 0;
     const lane = async () => {
       while (next < candidates.length) {
         const property = candidates[next++];
         for (const link of property.source_links) {
+          if (!(await isTrusted(link.source_property.source_url))) continue;
           const verdict = await checkListingLiveness(
             link.source_property.source_url,
           );

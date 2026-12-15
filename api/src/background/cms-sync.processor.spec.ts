@@ -19,6 +19,9 @@ describe('CmsSyncProcessor.executeSingleOperation: CREATE safety', () => {
       userProperty: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         update: jest.fn().mockResolvedValue({}),
+        findUnique: jest.fn().mockResolvedValue({
+          integration_property_id: userProperty.integration_property_id,
+        }),
       },
     };
     const adapter = {
@@ -182,5 +185,111 @@ describe('CmsSyncProcessor.executeSingleOperation: CREATE safety', () => {
       success: true,
       integration_property_id: '777',
     });
+  });
+
+  // 2026-11-24: a long run's snapshot said "not linked" while another run had
+  // already created the listing; the stale CREATE made a second copy.
+  it('re-reads the link before a CREATE: a property linked since the run started is updated, not created again', async () => {
+    const { run, adapter, prisma } = setup({});
+    prisma.userProperty.findUnique.mockResolvedValue({
+      integration_property_id: '5555',
+    });
+
+    const result = await run('CREATE');
+
+    expect(adapter.pushCreate).not.toHaveBeenCalled();
+    expect(adapter.pushUpdate).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      operation: 'UPDATE',
+      integration_property_id: '5555',
+    });
+  });
+});
+
+describe('CmsSyncProcessor.process: one run per CRM account', () => {
+  function setup(lockFree: boolean) {
+    const redis = {
+      set: jest.fn().mockResolvedValue(lockFree ? 'OK' : null),
+      eval: jest.fn().mockResolvedValue(1),
+    };
+    const prisma = {
+      cmsSyncRun: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ payload: { user_tracked_agency_id: 't-1' } }),
+      },
+    };
+    const resolver = {
+      resolveForUserTrackedAgencyId: jest
+        .fn()
+        .mockResolvedValue({ userIntegrationId: 'acct-1' }),
+    };
+    const processor = new CmsSyncProcessor(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      resolver as never,
+      {} as never,
+      {} as never,
+    );
+    Object.defineProperty(processor, 'worker', {
+      value: { client: Promise.resolve(redis) },
+    });
+    const processLocked = jest.fn().mockResolvedValue(undefined);
+    (processor as unknown as { processLocked: jest.Mock }).processLocked =
+      processLocked;
+    const job = {
+      data: { cms_sync_run_id: 'run-1' },
+      moveToDelayed: jest.fn().mockResolvedValue(undefined),
+    };
+    return { processor, redis, processLocked, job };
+  }
+
+  it('runs the batch while holding the account lock, then releases it', async () => {
+    const { processor, redis, processLocked, job } = setup(true);
+
+    await processor.process(job as never, 'tok');
+
+    expect(redis.set).toHaveBeenCalledWith(
+      'cms-sync-account-lock:acct-1',
+      expect.any(String),
+      'PX',
+      expect.any(Number),
+      'NX',
+    );
+    expect(processLocked).toHaveBeenCalledTimes(1);
+    expect(redis.eval).toHaveBeenCalledWith(
+      expect.stringContaining("'del'"),
+      1,
+      'cms-sync-account-lock:acct-1',
+      redis.set.mock.calls[0][1],
+    );
+  });
+
+  it('waits (delays the job) instead of running alongside another run on the same account', async () => {
+    const { processor, processLocked, job } = setup(false);
+
+    await expect(processor.process(job as never, 'tok')).rejects.toThrow();
+
+    expect(processLocked).not.toHaveBeenCalled();
+    expect(job.moveToDelayed).toHaveBeenCalledWith(expect.any(Number), 'tok');
+  });
+
+  it('releases the lock when the batch throws', async () => {
+    const { processor, redis, processLocked, job } = setup(true);
+    processLocked.mockRejectedValue(new Error('boom'));
+
+    await expect(processor.process(job as never, 'tok')).rejects.toThrow(
+      'boom',
+    );
+    expect(redis.eval).toHaveBeenCalledWith(
+      expect.stringContaining("'del'"),
+      1,
+      'cms-sync-account-lock:acct-1',
+      expect.any(String),
+    );
   });
 });

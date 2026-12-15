@@ -7,6 +7,57 @@ Format:
 
 ---
 
+## 2026-12-15 · Claude · CRM pushes running side by side create duplicate listings
+- **Prompt:** "lets continue with the prev 4 and then the rest of the other list" (24 Nov adam duplicates)
+- **Problem:** on 24 Nov several adamktimatiki push runs for the same EstateWeb account ran at the same time. Each loaded its properties and the account's listing list at its start, so neither saw the other's new listings and created them again (42 of the duplicate pairs traced to two overlapping runs, each the same property; the rest fell outside the runs checked).
+- **Fix:** one push run per CRM account at a time (Redis lock; a run that finds the account busy waits 30 s and retries, no attempt used). Each operation also re-reads the property's link before pushing, so a property linked since the run started is updated, not created again.
+- **Files:** `api/src/background/cms-sync.processor.ts` (+spec, 4 new tests)
+- **Open:** needs deploy.
+
+## 2026-12-15 · Claude · samoshouse old-link copies
+- **Prompt:** "do the: Clean up the 44 old samoshouse copies"
+- **Problem:** samoshouse links carry the results page number, so a listing that moved page got a new source row + Property + UserProperty; 38 old copies still held the same EstateWeb listing id as the live copy (removing them could unpublish the live listing).
+- **Live data (samoshouse, user akinitakritis):** 44 old source rows -> REMOVED; 38 old user properties unlinked from the shared EstateWeb listing (2 of them also ACTIVE -> REMOVED with their Property). No EstateWeb call. Activity log `property.clean_old_link_copies` (2 entries). Now 144 ACTIVE (= site), 0 shared EstateWeb ids.
+- **Fix (code):** `canonicalSourceUrl` turned windows-1253 ids (`%CB%2D1070` = Λ-1070) into `%EF%BF%BD-1070`; non-UTF-8 values are now kept as written (adam/samoshome output unchanged: 1,276 links compared). Link-change adoption also extended to ignore old rows not seen within 10 days.
+- **Files:** `api/src/integrations/crawler/utils/crawler.utils.ts` (+spec), `api/src/modules/properties/utils/source-url-variant.util.ts` (+spec)
+- **Open:** after deploy: turn on `source_url_keep_params ['id']` for samoshouse + shorten its 144 stored links (script parked in the session scratchpad: `samoshouse-short-urls.ts`, dry run OK). Not before the deploy: the old code would store broken links and create 144 duplicates. EstateWeb: Λ-608 shows twice on the sites (old 57670 + live 59275); old copies 57768 (1308), 57691 (1172), 60751 (1288) still in the account, unpublished. Λ-1246 and the edits on old copies: done, see the next bullet. EstateWeb duplicates: done, see the last bullet.
+- **EstateWeb deletes ("fix those ... check delete permissions"):** samoshouse account group has `property_permissions=vpd` (d = delete; 25 of 47 agency accounts have it, 22 are `vp` only). Deleted EstateWeb 57670 (Λ-608 old copy, was live on 6 sites), 57768, 57691, 60751 (old, unpublished); each confirmed gone; the 4 old REMOVED user properties unlinked. 59275 (live Λ-608) untouched, 6 sites. Activity log `user_property.delete_old_estateweb_listings`.
+- **Follow-up ("lets continue with the prev 4"):** Λ-1246: client's user property (EstateWeb 59867) re-attached to the live listing's Property, ACTIVE, pending_crm_update. Λ-1110: client's type 12 (Αυτοτελές κτίριο, crawl had 901 Άλλο) put back on the live copy, protected, pending_crm_update. Λ-919/920/608: values already equal, only protected (user_edited_fields). Activity log `user_property.samoshouse_fixups`. Client to push Λ-1246 and Λ-1110.
+
+## 2026-12-15 · Claude · cretahouses scraper finds only page 1
+- **Prompt:** "yes fix the cretahouses scraper"
+- **Problem:** since 8 Dec the site splits /properties/filter into 14 pages of 24; the scraper had pagination "none", so crawls found 12-13 listings instead of ~180.
+- **Fix (live DB):** new ScraperVersion v2 for cretahouses = v1 + `pagination: url_param "page"`, now active; land exclusion and selectors unchanged. Checked with the real CrawlerService locally: 15 pages, 181 listings, all already stored (no duplicates). 16 stored ACTIVE listings not on the site: 15 real 404s (14 in EstateWeb) + 1 bogus row (URL = the filter page).
+- **Open:** first run tomorrow 06:00 Athens. The 16 are removed only after the liveness-check deploy (until then the site's bot challenge makes them look live). The scraper keeps 8 "For Rent" listings and a v1 `location_selector`, both unchanged.
+
+## 2026-12-15 · Claude · listings removed by the agency stay live (SPA sites)
+- **Prompt:** "start with 1" (code 5811: two adam properties, two EstateWeb listings)
+- **Problem:** the agency changed 5811's URL slug, so the crawler (matches by URL) made a second record; 5811 has since been taken off the site, yet both stay ACTIVE. Removal asks the site whether an unseen listing still loads, and adamktimatiki, creta-invest, cretahouses and samoshouse answer 200 even for a listing that doesn't exist, so they never remove anything. adam: 50 listings gone from the site (checked via its API) still ACTIVE and in EstateWeb.
+- **Fix:** before trusting "still loads", ask the site for a made-up listing (every number in the path replaced); if that also loads, the site's answer is ignored and the usual coverage/mass-removal guards decide. Bot-challenge pages now count as "unknown", not "live" (cretahouses redirects browser-like requests to /__browser-challenge).
+- **Fix 2 ("fix this": link changes):** a crawled listing whose link is new but whose code matches exactly one stored listing, whose old link vanished within the last 10 days, now takes over that stored listing (same Property/UserProperty/EstateWeb ad) instead of creating a duplicate. Server crawl + desktop ingest. Replayed on all 62 existing same-code pairs: the 32 it would merge are all the same property, the 30 it leaves are different properties/translations.
+- **Files:** `api/src/modules/properties/utils/listing-url-liveness.util.ts` (+spec), `api/src/modules/properties/services/property-normalization.service.ts`, `api/src/modules/properties/utils/source-url-variant.util.ts` (+spec), `api/src/background/crawl.processor.ts`, `api/src/modules/desktop-crawl/services/desktop-crawl-ingest.service.ts`
+- **Site check (read-only):** adam 50 of 55 unseen really gone (site API). creta-invest 37 gone (1 in EstateWeb), 5 are old links of moved listings. samoshouse all 44 unseen are old links of listings still live (its links carry the search page number). cretahouses: scraper broken (fixed in the next entry); its unseen listings: 15 really removed (14 in EstateWeb) + 1 bogus row. An earlier "140 gone" figure was wrong: the site answers request bursts with 404.
+- **Open:** deploy. Removals the mass guard will hold: samoshouse (44 old-link duplicates). Existing same-code duplicates are not merged retroactively.
+
+## 2026-12-15 · Claude · "?lang=el" in adamktimatiki codes
+- **Prompt:** "i see one id that you mentioned earlier the "6198?lang=el"" (among 21 ACTIVE properties never pushed to the CRM)
+- **Problem:** when the detail page code is missing, the code falls back to the URL, and the query string was kept ("6198?lang=el"). 105 adamktimatiki listings have it; 103 are in EstateWeb with that code.
+- **Fix:** URL fallback reads only the path; an `id`-style query parameter is used only when the path has no number (samoshome/samoshouse URLs). Old-vs-new over all 17,555 source listings: only those 105 adam codes change. Matching is by URL and the CRM ownership check ignores the code, so no duplicates.
+- **Files:** `api/src/integrations/crawler/utils/crawler.utils.ts` (+spec)
+- **Live data (user asked: "do the 1 ... not create duplicates"):** "?lang=el" stripped from 105 adamktimatiki source_properties, 105 properties, 104 user_properties (0 client rows); 103 CRM-linked set pending_crm_update so the push fixes the EstateWeb code (UPDATE by listing id). Checked first: no twin listing under any clean code. Activity log: action `property.clean_query_string_codes` (2 entries).
+- **Found:** the adam EstateWeb account has 101 codes with 2 listings each (100 copies linked to nothing), created 24 Nov ~18:24-21:11 by overlapping CRM push runs during onboarding.
+- **CRM cleanup (done by the user in EstateWeb, verified):** 96 unlinked copies that matched their kept listing on type/location/scope/sqm/price deleted; all 96 kept listings still there (account 1225 -> 1129). Left: 4 copies differing in location (5673, 6096, 5692, 6069) and code 5811 (both copies linked to two different adam user_properties).
+- **Open:** deploy (until then a crawl that misses the page code can put "?lang=el" back on that listing: code only, no duplicate). Client to push the 103. Decide on the 4 differing copies; investigate code 5811 and why two push runs overlapped on 24 Nov. The 21 unpushed: 11 lack an EstateWeb location, euroland CH298/CH299 failed on a CRM login error 25/28 Nov, realnaxos + today's bulk push hit "reconciliation catalog unavailable", 6 never planned for a push (cause not found yet).
+
+## 2026-12-15 · Claude · restore user edits rolled back by crawls
+- **Prompt:** "restore them but skip the title and descriptions for now. keep the most updated info from the user not from the source agency property"
+- **Problem:** crawls had replaced users' own edits with agency data (see "user edits survive re-crawls").
+- **Fix:** new script restores each field to the user's latest saved value from the activity log and marks deliberate edits protected. Skips title/description, prices/status, and feature saves that were only the edit form converting names (all 1,035 feature saves were, none deliberate).
+- **Live data (akinitakritis@gmail.com):** 814 fields restored on 732 user_properties (property type 560, location 116, area 95, city 19, other 24); all 732 CRM-linked, set pending_crm_update. 141 more only marked protected. 6 locations skipped (user re-resolved them later). Biggest: bitsimis-real-homes 143, casafutura 83, goldensouth 64.
+- **Activity log (user asked "did you also update the activity?"):** the run first wrote no activity entries; backfilled as action `user_property.restore_user_edits` (method SYSTEM, 2 entries, 873 changes with before/after; pending/is_modified before-values unknown). The script now logs itself via new `api/scripts/lib/script-activity-log.ts`.
+- **Files:** `api/scripts/restore-rolled-back-user-edits.ts`, `api/scripts/lib/script-activity-log.ts`
+- **Open:** deploy the protection code (until then a crawl can roll these back again; re-run the script after deploy). User to push the 732 to the CRM. Title/description restore pending decision.
+
 ## 2026-12-15 · Claude · migrate:staging asked to reset the live DB
 - **Prompt:** "fix this first" (`npm run migrate:staging` -> "migration 20261114140000_add_openai_translation_provider was modified after it was applied ... reset")
 - **Problem:** the "hide Gemini" UPDATE was appended to that migration after it ran on the live DB, so its checksum changed and the UPDATE never ran (Gemini still visible). `migrate:staging` used `migrate dev`, which offers a reset of the live DB.

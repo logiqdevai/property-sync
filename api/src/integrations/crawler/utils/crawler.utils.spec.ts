@@ -93,6 +93,41 @@ describe('extractSourcePropertyIds', () => {
 
     expect(result).toEqual({ property_id: '1', internal_id: 'OVERRIDE-1' });
   });
+
+  it('never keeps a query string in a URL-derived code (adamktimatiki "6198?lang=el")', () => {
+    const result = extractSourcePropertyIds(
+      'https://www.adamktimatiki.gr/property/%CF%80%CF%89%CE%BB%CE%B7%CF%83%CE%B7/6198?lang=el',
+      {},
+    );
+
+    expect(result).toEqual({ property_id: '6198', internal_id: '6198' });
+  });
+
+  it('ignores a #fragment in the URL', () => {
+    expect(
+      extractSourcePropertyIds('https://example.gr/property/777#gallery', {}),
+    ).toEqual({ property_id: '777', internal_id: '777' });
+  });
+
+  it('uses an id query parameter when the path has no number (samoshome "pdetails?id=Σ-145")', () => {
+    const result = extractSourcePropertyIds(
+      'https://www.samoshome.gr/pdetails?id=%CE%A3-145',
+      {},
+    );
+
+    expect(result).toEqual({ property_id: 'Σ-145', internal_id: 'Σ-145' });
+  });
+
+  it('keeps preferring the page code over a query id', () => {
+    const result = extractSourcePropertyIds(
+      'https://www.samoshome.gr/pdetails?id=145',
+      {
+        _internal_id: 'Σ-145',
+      },
+    );
+
+    expect(result).toEqual({ property_id: '145', internal_id: 'Σ-145' });
+  });
 });
 
 describe('withQueryParams', () => {
@@ -134,6 +169,15 @@ describe('canonicalSourceUrl', () => {
     expect(canonicalSourceUrl(longUrl, config)).toBe(
       canonicalSourceUrl(longUrl.replace('p=3', 'p=7'), config),
     );
+  });
+
+  it('keeps a non-UTF-8 (windows-1253) value byte-for-byte', () => {
+    expect(
+      canonicalSourceUrl(
+        'https://www.samoshouse.gr/pdetails.asp?lng=&p=2&id=%CB%2D1070&requestpage=search.asp',
+        { source_url_keep_params: ['id'] },
+      ),
+    ).toBe('https://www.samoshouse.gr/pdetails.asp?id=%CB%2D1070');
   });
 
   it('drops the query entirely when no kept param is present', () => {

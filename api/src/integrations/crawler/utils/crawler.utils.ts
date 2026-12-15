@@ -260,12 +260,30 @@ export function canonicalSourceUrl(
   if (!keep?.length) return url;
   try {
     const parsed = new URL(url);
-    const kept = new URLSearchParams();
-    for (const [key, value] of parsed.searchParams) {
-      if (keep.includes(key)) kept.append(key, value);
+    // URLSearchParams decodes values as UTF-8, so a non-UTF-8 value (samoshouse's
+    // windows-1253 "%CB%2D1070" = Λ-1070) came out as "%EF%BF%BD-1070"
+    // (2026-12-15). Such a pair is kept byte-for-byte as the site wrote it;
+    // valid UTF-8 pairs keep the URLSearchParams form already stored for
+    // existing listings (samoshome), so their identity does not change.
+    const kept: string[] = [];
+    for (const pair of parsed.search.replace(/^\?/, '').split('&')) {
+      if (!pair) continue;
+      const [rawKey, ...rest] = pair.split('=');
+      const rawValue = rest.join('=');
+      let key: string;
+      let value: string;
+      try {
+        key = decodeURIComponent(rawKey.replace(/\+/g, ' '));
+        value = decodeURIComponent(rawValue.replace(/\+/g, ' '));
+      } catch {
+        if (keep.includes(rawKey)) kept.push(pair);
+        continue;
+      }
+      if (keep.includes(key)) {
+        kept.push(new URLSearchParams([[key, value]]).toString());
+      }
     }
-    const query = kept.toString();
-    parsed.search = query ? `?${query}` : '';
+    parsed.search = kept.length ? `?${kept.join('&')}` : '';
     return parsed.href;
   } catch {
     return url;
@@ -420,6 +438,39 @@ function stripIdPrefix(value: string | null): string | null {
   return stripped || null;
 }
 
+const LISTING_ID_QUERY_PARAMS = [
+  'id',
+  'property_id',
+  'propertyid',
+  'pid',
+  'listing_id',
+  'listingid',
+  'code',
+  'ref',
+];
+
+function readListingIdQueryParam(query: string): string | null {
+  if (!query) return null;
+  const params = new Map<string, string>();
+  for (const pair of query.split('&')) {
+    const [key, ...rest] = pair.split('=');
+    if (!key) continue;
+    const rawValue = rest.join('=');
+    let value: string;
+    try {
+      value = decodeURIComponent(rawValue.replace(/\+/g, ' '));
+    } catch {
+      value = rawValue;
+    }
+    params.set(key.toLowerCase(), value.trim());
+  }
+  for (const name of LISTING_ID_QUERY_PARAMS) {
+    const value = params.get(name);
+    if (value && /\d/.test(value)) return value;
+  }
+  return null;
+}
+
 export function extractSourcePropertyIds(
   sourceUrl: string,
   raw: Record<string, unknown>,
@@ -448,7 +499,12 @@ export function extractSourcePropertyIds(
       ),
   );
 
-  const segments = sourceUrl
+  // Only the path names the listing. A query string ("/property/slug/6198?lang=el") used to
+  // end up in the code ("6198?lang=el") whenever the page code was missing, and that code
+  // was then pushed to the CRM. Exception: sites whose path is generic and the listing
+  // id is a query parameter ("/pdetails?id=Σ-145") -- used only when the path has no number.
+  const [pathPart, queryPart = ''] = sourceUrl.split('#')[0].split('?');
+  const segments = pathPart
     .split('/')
     .filter(Boolean)
     .map((segment) => {
@@ -470,6 +526,10 @@ export function extractSourcePropertyIds(
         break;
       }
     }
+  }
+  if (!/^\d+$/.test(property_id)) {
+    const idParam = readListingIdQueryParam(queryPart);
+    if (idParam) property_id = idParam;
   }
 
   // WordPress/JetEngine sites often use a slug in the URL and the real agency

@@ -56,7 +56,10 @@ import {
 } from 'generated/prisma';
 
 import { MAX_DETAIL_RETRIES } from '@/modules/crawl-runs/crawl-runs.service';
-import { adoptTrailingSlashVariants } from '@/modules/properties/utils/source-url-variant.util';
+import {
+  adoptRenamedListingUrls,
+  adoptTrailingSlashVariants,
+} from '@/modules/properties/utils/source-url-variant.util';
 
 interface CrawlJobData {
   crawlRunId: string;
@@ -374,7 +377,9 @@ export class CrawlProcessor extends WorkerHost implements OnModuleInit {
         detailSummary = { ...enrichmentSummary, reused };
         // Detail pages bring their own gallery images, which the listing-level pass in
         // runCrawl never saw -- run the shared-placeholder check again over the full set.
-        const placeholders = stripSharedPlaceholdersFromItems(crawlResult.items);
+        const placeholders = stripSharedPlaceholdersFromItems(
+          crawlResult.items,
+        );
         if (placeholders.placeholderKeys.length > 0) {
           this.logger.log(
             `crawl job ${crawlRunId}: stripped shared placeholder images (${placeholders.placeholderKeys.join(', ')}) from ${placeholders.affectedItems} listings`,
@@ -434,6 +439,22 @@ export class CrawlProcessor extends WorkerHost implements OnModuleInit {
       if (renamedVariants > 0) {
         this.logger.warn(
           `crawl job ${crawlRunId}: ${renamedVariants} stored listings matched by trailing-slash variant -- renamed to the site's new URL spelling`,
+        );
+      }
+      const renamedLinks = await adoptRenamedListingUrls(
+        this.prisma,
+        run.source_agency_id,
+        crawlResult.items
+          .filter((item) => item.raw?._crawl_exclude !== true)
+          .map((item) => ({
+            source_url: item.source_url,
+            code: extractSourcePropertyIds(item.source_url, item.raw ?? {})
+              .property_id,
+          })),
+      );
+      if (renamedLinks > 0) {
+        this.logger.warn(
+          `crawl job ${crawlRunId}: ${renamedLinks} stored listings found under a new link (same code) -- link updated instead of creating a duplicate`,
         );
       }
 

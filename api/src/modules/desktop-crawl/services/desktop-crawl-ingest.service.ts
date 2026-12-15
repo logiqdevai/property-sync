@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { CrawlRunStatus, Prisma, PropertyStatus } from 'generated/prisma';
 import { PrismaService } from '@/core/databases/prisma/prisma.service';
-import { adoptTrailingSlashVariants } from '@/modules/properties/utils/source-url-variant.util';
+import {
+  adoptRenamedListingUrls,
+  adoptTrailingSlashVariants,
+} from '@/modules/properties/utils/source-url-variant.util';
 import { PropertyNormalizationService } from '@/modules/properties/services/property-normalization.service';
 import { isAccessBarrierTitle } from '@/integrations/crawler/block-handling/block-handling.utils';
 import type {
@@ -392,6 +395,17 @@ export class DesktopCrawlIngestService {
       this.prisma,
       sourceAgencyId,
       items.map((item) => item.source_url),
+    );
+    await adoptRenamedListingUrls(
+      this.prisma,
+      sourceAgencyId,
+      items
+        .filter((item) => item.raw?._crawl_exclude !== true)
+        .map((item) => ({
+          source_url: item.source_url,
+          code: extractSourcePropertyIds(item.source_url, item.raw ?? {})
+            .property_id,
+        })),
     );
 
     for (const item of items) {
