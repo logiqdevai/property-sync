@@ -12,7 +12,7 @@ const build = (
   config: Partial<ScraperConfig>,
 ) =>
   (
-    new DesktopCrawlIngestService({} as never, {} as never) as unknown as {
+    new DesktopCrawlIngestService({} as never, {} as never, {} as never) as unknown as {
       buildCrawlItems(
         i: DesktopCrawlUploadItem[],
         c: ScraperConfig,

@@ -1,3 +1,4 @@
+import { DescriptionLossCounter } from '@/integrations/crawler/utils/description-guard.util';
 import { stripSharedPlaceholdersFromItems } from '@/integrations/crawler/utils/placeholder-images.util';
 import { Logger, OnModuleInit } from '@nestjs/common';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
@@ -458,6 +459,7 @@ export class CrawlProcessor extends WorkerHost implements OnModuleInit {
         );
       }
 
+      const descriptionLoss = new DescriptionLossCounter();
       for (const item of crawlResult.items) {
         if (seenUrls.has(item.source_url)) continue;
 
@@ -503,7 +505,7 @@ export class CrawlProcessor extends WorkerHost implements OnModuleInit {
               source_url: item.source_url,
             },
           },
-          select: { id: true },
+          select: { id: true, raw_description: true },
         });
 
         // The detail page was never fetched (crawl deadline hit first), so this
@@ -539,6 +541,8 @@ export class CrawlProcessor extends WorkerHost implements OnModuleInit {
         const safeTitle = barrierTitle
           ? null
           : ((raw.title as string | undefined) ?? null);
+        // No description read but one stored: keep it (see description-guard.util).
+        descriptionLoss.track(raw, existing?.raw_description);
 
         await this.prisma.sourceProperty.upsert({
           where: {
@@ -639,9 +643,26 @@ export class CrawlProcessor extends WorkerHost implements OnModuleInit {
               not_reached: detailSummary.notAttempted,
             },
             ...(willAutoRetry ? { detail_retry_pending: true } : {}),
+            ...(descriptionLoss.kept > 0
+              ? { descriptions_kept: descriptionLoss.summary }
+              : {}),
           },
         },
       });
+
+      if (descriptionLoss.shouldAlert) {
+        const message = descriptionLoss.alertMessage(run.source_agency.name);
+        this.logger.warn(`crawl job ${crawlRunId}: ${message}`);
+        this.notificationsService.create({
+          type: NotificationType.BROKEN_SCRAPER,
+          severity: NotificationSeverity.WARNING,
+          title: 'Crawl read no descriptions',
+          message,
+          source_agency_id: run.source_agency_id,
+          scraper_id: scraper.id,
+          crawl_run_id: crawlRunId,
+        });
+      }
 
       if (detailSummary.notAttempted > 0 && !willAutoRetry) {
         this.notificationsService.create({

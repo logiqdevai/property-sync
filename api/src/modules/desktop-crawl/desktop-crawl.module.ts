@@ -9,6 +9,7 @@ import { PrismaModule } from '@/core/databases/prisma/prisma.module';
 import { CaptchaModule } from '@/integrations/captcha/captcha.module';
 import { EstateWebModule } from '@/integrations/estateweb/estateweb.module';
 import { PropertiesModule } from '@/modules/properties/properties.module';
+import { NotificationsModule } from '@/modules/notifications/notifications.module';
 import { CmsSyncModule } from '@/modules/cms-sync/cms-sync.module';
 import { UserPropertiesModule } from '@/modules/user-properties/user-properties.module';
 import { GcsIntegrationModule } from '@/integrations/storage/gcs/gcs.module';
@@ -31,6 +32,7 @@ import { DesktopAppReleaseService } from './services/desktop-app-release.service
     CaptchaModule,
     EstateWebModule,
     PropertiesModule,
+    NotificationsModule,
     CmsSyncModule,
     UserPropertiesModule,
     GcsIntegrationModule,

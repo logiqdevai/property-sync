@@ -79,6 +79,8 @@ export interface DesktopCrawlRunMetadata {
   /** Set when a later desktop run for the same agency took over the pending restore. */
   restore_handed_to: string | null;
   stats?: Record<string, number>;
+  /** Stored listings that came back without a description (stored text kept), of those that had one. */
+  descriptions_kept?: { kept: number; stored: number };
 }
 
 export interface DesktopCrawlRunStatus {

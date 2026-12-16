@@ -7,6 +7,15 @@ Format:
 
 ---
 
+## 2026-12-16 · Claude · openhousechania listings without description/photos
+- **Prompt:** "openhouse agency created 13 properties with no title, description and no photos. verify it and fix it"
+- **Problem:** 13 EstateWeb listings created 16 Dec (70918-70930, user akinitakritis): titles were there (6 languages), but 0 photos (site blocks the server's photo downloads, known) and no description. Description cause: the site dropped `.pf-content` (~22 Nov), so every desktop crawl since stored empty descriptions (571 wiped on 22 Nov). 18 listings created since had none; later updates sent the empty English/Italian ORIGINAL text, so 109 older EstateWeb listings lost EN+IT descriptions.
+- **Fix (live data, openhousechania):** photos for the 13 pushed via `push-images-via-local-chrome.ts` (all counts match, check over all 543: 0 missing). Scraper v2: `description_selector` = `.listing-about .col-2-text__content__inner, .print-only .col-2-text__content__inner` (older pages have only the print block). Descriptions read from the site with the app's own `extractDetailPage` and written to source/property/user property for the 18; content job d31e3c16 (translations + push): 18 translated, 18 updated in EstateWeb, verified live. Activity log `property.fix_openhousechania_descriptions`.
+- **Follow-up ("yes go"):** descriptions of the other 525 openhouse listings read from the site and written (source/property/user property); content job fb81a178 pushed the 109 that had lost EN+IT: 109/109 ok. Live check of all 543: 0 without photos, 0 empty description or title in any language, photo counts unchanged.
+- **Guard ("yes do it"):** a crawl that reads no description for a listing with a stored one keeps the stored text (server crawl, desktop ingest, mcp-crawl-ingest). When ≥5 and ≥50% of stored descriptions come back empty: admin notification "Crawl read no descriptions" (BROKEN_SCRAPER, warning) + `descriptions_kept` in crawl run metadata. Tests added, 119 pass.
+- **Files:** `api/src/integrations/crawler/utils/description-guard.util.ts` (+spec), `api/src/background/crawl.processor.ts`, `api/src/modules/desktop-crawl/services/desktop-crawl-ingest.service.ts` (+spec), `api/src/modules/desktop-crawl/interfaces/desktop-crawl.interfaces.ts`, `api/src/modules/desktop-crawl/desktop-crawl.module.ts`, `api/scripts/mcp-crawl-ingest.ts`
+- **Open:** guard needs commit + deploy.
+
 ## 2026-12-15 · Claude · stathopoulosmesitiko codes + jumping crawl counts
 - **Prompt:** "fix: stathopoulos codes and listing counts ..."
 - **Problem:** (1) CRM codes were URL slugs ("monokatoikia-42520"): the site prints its code as "Κωδικός : N", "RH-N-property" or blank, but the body class always has `postid-N` (= the shown number on all 188 listings that show one). (2) Counts: the site really shrank 704 -> 391 between 11 and 15 Dec (sitemap 394); the coverage guard read it as a broken crawl, so 69 deleted listings stayed live in EstateWeb. 8 Dec (64) was a walk that ended early on a slow next-click.

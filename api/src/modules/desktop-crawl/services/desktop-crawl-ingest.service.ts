@@ -4,7 +4,15 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { CrawlRunStatus, Prisma, PropertyStatus } from 'generated/prisma';
+import {
+  CrawlRunStatus,
+  NotificationSeverity,
+  NotificationType,
+  Prisma,
+  PropertyStatus,
+} from 'generated/prisma';
+import { NotificationsService } from '@/modules/notifications/notifications.service';
+import { DescriptionLossCounter } from '@/integrations/crawler/utils/description-guard.util';
 import { PrismaService } from '@/core/databases/prisma/prisma.service';
 import {
   adoptRenamedListingUrls,
@@ -68,6 +76,7 @@ export class DesktopCrawlIngestService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly propertyNormalizationService: PropertyNormalizationService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   /** Creates the CrawlRun and starts the ingest in the background; returns the run id at once. */
@@ -229,10 +238,32 @@ export class DesktopCrawlIngestService {
         upload.items as DesktopCrawlUploadItem[],
         scraper.config,
       );
-      const { created, updated, unique } = await this.upsertSourceProperties(
-        scraper.source_agency_id,
-        items,
-      );
+      const { created, updated, unique, descriptionLoss } =
+        await this.upsertSourceProperties(scraper.source_agency_id, items);
+      if (descriptionLoss.kept > 0) {
+        await this.patchDesktopMetadata(crawlRunId, {
+          descriptions_kept: descriptionLoss.summary,
+        });
+      }
+      if (descriptionLoss.shouldAlert) {
+        const agency = await this.prisma.sourceAgency.findUnique({
+          where: { id: scraper.source_agency_id },
+          select: { name: true },
+        });
+        const message = descriptionLoss.alertMessage(
+          agency?.name ?? 'this agency',
+        );
+        this.logger.warn(`desktop crawl ${crawlRunId}: ${message}`);
+        this.notificationsService.create({
+          type: NotificationType.BROKEN_SCRAPER,
+          severity: NotificationSeverity.WARNING,
+          title: 'Crawl read no descriptions',
+          message,
+          source_agency_id: scraper.source_agency_id,
+          scraper_id: scraper.id,
+          crawl_run_id: crawlRunId,
+        });
+      }
 
       const finishedAt = new Date();
       const failed = unique === 0;
@@ -385,7 +416,12 @@ export class DesktopCrawlIngestService {
   private async upsertSourceProperties(
     sourceAgencyId: string,
     items: CrawlItem[],
-  ): Promise<{ created: number; updated: number; unique: number }> {
+  ): Promise<{
+    created: number;
+    updated: number;
+    unique: number;
+    descriptionLoss: DescriptionLossCounter;
+  }> {
     const seenUrls = new Set<string>();
     let created = 0;
     let updated = 0;
@@ -408,6 +444,7 @@ export class DesktopCrawlIngestService {
         })),
     );
 
+    const descriptionLoss = new DescriptionLossCounter();
     for (const item of items) {
       if (seenUrls.has(item.source_url)) continue;
       const raw = item.raw ?? {};
@@ -444,7 +481,7 @@ export class DesktopCrawlIngestService {
       };
       const existing = await this.prisma.sourceProperty.findUnique({
         where: key,
-        select: { id: true },
+        select: { id: true, raw_description: true },
       });
 
       const detailFailed =
@@ -467,6 +504,8 @@ export class DesktopCrawlIngestService {
       const safeTitle = barrierTitle
         ? null
         : ((raw.title as string | undefined) ?? null);
+      // No description read but one stored: keep it (see description-guard.util).
+      descriptionLoss.track(raw, existing?.raw_description);
       const fields = {
         property_id: propertyId,
         internal_id: internalId,
@@ -496,7 +535,7 @@ export class DesktopCrawlIngestService {
       else created += 1;
     }
 
-    return { created, updated, unique: seenUrls.size };
+    return { created, updated, unique: seenUrls.size, descriptionLoss };
   }
 
   /** Restores held auto-update flags immediately (used when the run fails before normalization). */

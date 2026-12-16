@@ -82,6 +82,7 @@ require('bullmq').Worker.prototype.run = async function () {};
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 require('cron').CronJob.prototype.start = function () {};
 
+import { DescriptionLossCounter } from '../src/integrations/crawler/utils/description-guard.util';
 import { promises as fsp } from 'fs';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../src/app.module';
@@ -258,6 +259,7 @@ async function main() {
       items.map((item) => item.source_url),
     );
 
+    const descriptionLoss = new DescriptionLossCounter();
     for (const item of items) {
       if (seenUrls.has(item.source_url)) continue;
 
@@ -296,7 +298,7 @@ async function main() {
             source_url: item.source_url,
           },
         },
-        select: { id: true },
+        select: { id: true, raw_description: true },
       });
 
       const detailFailed =
@@ -318,6 +320,8 @@ async function main() {
       const safeTitle = barrierTitle
         ? null
         : ((raw.title as string | undefined) ?? null);
+      // No description read but one stored: keep it (see description-guard.util).
+      descriptionLoss.track(raw, existing?.raw_description);
 
       await prisma.sourceProperty.upsert({
         where: {
@@ -361,6 +365,15 @@ async function main() {
 
       if (existing) totalUpdated += 1;
       else totalCreated += 1;
+    }
+
+    if (descriptionLoss.kept > 0) {
+      console.log(
+        `[ingest] ${descriptionLoss.kept} of ${descriptionLoss.stored} stored descriptions came back empty; stored text kept.`,
+      );
+    }
+    if (descriptionLoss.shouldAlert) {
+      console.warn(`[ingest] WARNING: ${descriptionLoss.alertMessage('this agency')}`);
     }
 
     const finishedAt = new Date();
